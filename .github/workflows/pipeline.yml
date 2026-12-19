@@ -200,6 +200,7 @@ jobs:
     name: Build iOS IPA (unsigned)
     needs: [version, checks]
     if: needs.version.outputs.app_changed == 'true'
+    continue-on-error: true
     runs-on: macos-14
     defaults:
       run:
@@ -248,7 +249,12 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: [version, build-android, build-ios]
-    if: needs.version.outputs.app_changed == 'true'
+    # always() so the release runs even if the iOS build fails.
+    # Only the Android APK is required; the IPA is attached when it exists.
+    if: >-
+      always() &&
+      needs.version.outputs.app_changed == 'true' &&
+      needs.build-android.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

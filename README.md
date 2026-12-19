@@ -12,6 +12,12 @@ GitHub. Solve it, earn XP, level up. Each level brings a bigger grid.
 | iOS app | Flutter | GitHub Release, `Puzzled-unsigned.ipa` |
 | Images | `djob/data-stunning` on GitHub | fetched live, never stored |
 
+## Live links
+
+- **Website:** https://puzzled-web-puzzle-game.netlify.app
+- **API:** https://puzzled-api-bnyn.onrender.com (health check: `/api/health`)
+- **Downloads:** [GitHub Releases](https://github.com/sOuL2000s/Puzzled-The-Puzzle-Game/releases)
+
 Images are never stored. The database keeps each puzzle's image id (the GitHub
 blob SHA), its path and URL, and the tile state.
 
