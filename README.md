@@ -72,5 +72,3 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
   launch so progress follows players across devices.
 - Each image comes with its own licence and source. Check `Images.csv` in the
   image repo before any commercial use, and consider showing attribution in the app.
-
----

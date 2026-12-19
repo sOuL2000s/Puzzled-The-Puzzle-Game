@@ -92,7 +92,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   const SizedBox(height: 8),
                   Text('${_elapsed.inSeconds}s', style: theme.textTheme.bodySmall),
                 ] else ...[
-                  Text(
+                  const Text(
                     "Couldn't reach the server after a few minutes. Check your connection and try again.",
                     textAlign: TextAlign.center,
                   ),
