@@ -1,0 +1,43 @@
+const path = require('path');
+const fs = require('fs');
+const express = require('express');
+const cors = require('cors');
+const mongoose = require('mongoose');
+const config = require('./config');
+const { connectDb } = require('./db');
+const playersRouter = require('./routes/players');
+const puzzlesRouter = require('./routes/puzzles');
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '100kb' }));
+
+// Reports whether the database is connected, so clients can wait for a fully working API.
+app.get('/api/health', (req, res) =>
+  res.json({ ok: true, db: mongoose.connection.readyState === 1 })
+);
+app.use('/api/me', playersRouter);
+app.use('/api/puzzles', puzzlesRouter);
+
+// Website: serve the Flutter web build from the same origin if it exists.
+const webDir = path.resolve(__dirname, '..', config.webDir);
+if (fs.existsSync(webDir)) {
+  app.use(express.static(webDir));
+}
+
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(err.status || 500).json({ error: err.message || 'Server error' });
+});
+
+connectDb()
+  .then(() => {
+    app.listen(config.port, () => console.log(`Puzzled API on http://localhost:${config.port}`));
+  })
+  .catch((err) => {
+    console.error('Failed to start:', err);
+    process.exit(1);
+  });

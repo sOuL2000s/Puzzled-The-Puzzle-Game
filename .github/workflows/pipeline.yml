@@ -1,0 +1,267 @@
+name: Pipeline
+
+# Fully automatic. Every push to main:
+#   1. runs checks
+#   2. works out the next version from commit messages and tags it (app changes only)
+#   3. deploys the API to Render (backend changes) and the website to Netlify (app changes)
+#   4. builds the Android APK and iOS IPA (app changes)
+#   5. publishes a GitHub Release with both files attached
+#
+# Commit style controls the version bump (Conventional Commits):
+#   fix: / chore: / docs: ...   -> patch  (1.2.3 -> 1.2.4)
+#   feat: ...                   -> minor  (1.2.3 -> 1.3.0)
+#   feat!: or "BREAKING CHANGE" -> major  (1.2.3 -> 2.0.0)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pipeline-main
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version and tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.calc.outputs.tag }}
+      app_changed: ${{ steps.calc.outputs.app_changed }}
+      backend_changed: ${{ steps.calc.outputs.backend_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calculate next version
+        id: calc
+        run: bash .github/scripts/next-version.sh
+
+      - name: Create and push tag
+        if: steps.calc.outputs.tag != ''
+        env:
+          TAG: ${{ steps.calc.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+
+      - name: Summary
+        env:
+          TAG: ${{ steps.calc.outputs.tag }}
+        run: |
+          echo "### Pipeline version" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tag: ${TAG:-none (no app changes)}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- App changed: ${{ steps.calc.outputs.app_changed }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Backend changed: ${{ steps.calc.outputs.backend_changed }}" >> "$GITHUB_STEP_SUMMARY"
+
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  deploy-api:
+    name: Deploy API (Render)
+    needs: [version, checks]
+    if: needs.version.outputs.backend_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "No RENDER_DEPLOY_HOOK_URL secret; relying on Render auto-deploy."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK"
+
+      - name: Wait for the API to become healthy
+        env:
+          API_URL: ${{ vars.API_BASE }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "API_BASE variable not set; skipping health check."
+            exit 0
+          fi
+          for i in $(seq 1 30); do
+            if curl -fsS "$API_URL/api/health"; then echo; exit 0; fi
+            echo "Waiting for API ($i/30)..."
+            sleep 10
+          done
+          echo "API did not become healthy in time"
+          exit 1
+
+  deploy-web:
+    name: Deploy website (Netlify)
+    needs: [version, checks]
+    if: needs.version.outputs.app_changed == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Check API_BASE is set
+        env:
+          API_BASE: ${{ vars.API_BASE }}
+        run: |
+          if [ -z "$API_BASE" ]; then
+            echo "::error::Set the repository variable API_BASE (your Render URL)."
+            exit 1
+          fi
+
+      - run: flutter create --platforms=web --org com.puzzled --project-name puzzled .
+      - run: flutter pub get
+      - name: Build website
+        run: flutter build web --release --dart-define=API_BASE=${{ vars.API_BASE }}
+
+      - name: Deploy to Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: npx --yes netlify-cli@17 deploy --prod --dir=build/web --message "Release ${{ needs.version.outputs.tag }}"
+
+  build-android:
+    name: Build Android APK
+    needs: [version, checks]
+    if: needs.version.outputs.app_changed == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      VERSION: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Check API_BASE is set
+        env:
+          API_BASE: ${{ vars.API_BASE }}
+        run: |
+          if [ -z "$API_BASE" ]; then
+            echo "::error::Set the repository variable API_BASE (your Render URL)."
+            exit 1
+          fi
+
+      - run: flutter create --platforms=android --org com.puzzled --project-name puzzled .
+
+      - name: Allow internet in release builds and set app name
+        run: |
+          python3 - << 'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          if 'android.permission.INTERNET' not in s:
+              i = s.index('<manifest')
+              j = s.index('>', i) + 1
+              s = s[:j] + '\n    <uses-permission android:name="android.permission.INTERNET"/>' + s[j:]
+          s = s.replace('android:label="puzzled"', 'android:label="Puzzled"')
+          open(p, 'w').write(s)
+          PY
+
+      - run: flutter pub get
+
+      - name: Build APK
+        run: >
+          flutter build apk --release
+          --build-name="${VERSION#v}"
+          --build-number="${{ github.run_number }}"
+          --dart-define=API_BASE=${{ vars.API_BASE }}
+
+      - name: Stage APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk "Puzzled-${VERSION}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: app/Puzzled-*.apk
+
+  build-ios:
+    name: Build iOS IPA (unsigned)
+    needs: [version, checks]
+    if: needs.version.outputs.app_changed == 'true'
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: app
+    env:
+      VERSION: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Check API_BASE is set
+        env:
+          API_BASE: ${{ vars.API_BASE }}
+        run: |
+          if [ -z "$API_BASE" ]; then
+            echo "::error::Set the repository variable API_BASE (your Render URL)."
+            exit 1
+          fi
+
+      - run: flutter create --platforms=ios --org com.puzzled --project-name puzzled .
+      - run: flutter pub get
+
+      - name: Build iOS app (no code signing)
+        run: >
+          flutter build ios --release --no-codesign
+          --build-name="${VERSION#v}"
+          --build-number="${{ github.run_number }}"
+          --dart-define=API_BASE=${{ vars.API_BASE }}
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr "Puzzled-${VERSION}-unsigned.ipa" Payload
+          rm -rf Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: app/Puzzled-*-unsigned.ipa
+
+  release:
+    name: Publish GitHub Release
+    needs: [version, build-android, build-ios]
+    if: needs.version.outputs.app_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create release with apps attached
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: Puzzled ${{ needs.version.outputs.tag }}
+          files: |
+            dist/*.apk
+            dist/*.ipa
+          generate_release_notes: true

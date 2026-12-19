@@ -1,0 +1,40 @@
+name: Checks
+
+# Runs on pull requests, and is reused by the main pipeline before any deploy or release.
+
+on:
+  pull_request:
+  workflow_call:
+
+jobs:
+  backend:
+    name: Backend syntax check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - name: Syntax check
+        run: find src -name '*.js' -exec node --check {} \;
+
+  app:
+    name: Flutter analyze
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate platform folders
+        run: flutter create --platforms=android,ios,web --org com.puzzled --project-name puzzled .
+      - run: flutter pub get
+      - run: flutter analyze

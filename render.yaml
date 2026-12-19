@@ -1,0 +1,26 @@
+# Render Blueprint: creates the API service from the backend/ folder.
+# In Render: New > Blueprint > select this repository.
+services:
+  - type: web
+    name: puzzled-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: MONGODB_URI
+        sync: false            # secret: paste your MongoDB Atlas connection string
+      - key: GITHUB_TOKEN
+        sync: false            # optional secret
+      - key: IMAGE_REPO
+        value: djob/data-stunning
+      - key: IMAGE_BRANCH
+        value: master
+      - key: IMAGE_DIR
+        value: Images
+      - key: CATALOG_TTL_MS
+        value: "86400000"
