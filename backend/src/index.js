@@ -5,6 +5,7 @@ const cors = require('cors');
 const mongoose = require('mongoose');
 const config = require('./config');
 const { connectDb } = require('./db');
+const { startKeepAlive } = require('./keepAlive');
 const playersRouter = require('./routes/players');
 const puzzlesRouter = require('./routes/puzzles');
 
@@ -35,7 +36,10 @@ app.use((err, req, res, next) => {
 
 connectDb()
   .then(() => {
-    app.listen(config.port, () => console.log(`Puzzled API on http://localhost:${config.port}`));
+    app.listen(config.port, () => {
+      console.log(`Puzzled API on http://localhost:${config.port}`);
+      startKeepAlive();
+    });
   })
   .catch((err) => {
     console.error('Failed to start:', err);

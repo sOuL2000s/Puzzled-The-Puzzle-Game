@@ -40,6 +40,7 @@ Notes:
 - If you prefer GitHub to trigger deploys, copy the service's **Deploy Hook** URL
   (Settings > Deploy Hook) and save it as the secret `RENDER_DEPLOY_HOOK_URL` (step 4).
   Turn off auto-deploy in Render to avoid deploying twice.
+- The API keeps itself awake with a 10-minute self-ping (`backend/src/keepAlive.js`), and the **Keep API awake** workflow pings it from GitHub every 10 minutes too.
 - The free plan sleeps after 15 minutes idle. The app shows a wake-up screen while the API starts, and waits until `/api/health` reports the database as connected. The first load after a pause can take up to a minute.
 
 ## 4. Configure GitHub
