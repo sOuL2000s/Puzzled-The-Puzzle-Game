@@ -1,17 +1,18 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
-import '../api/api_client.dart';
+import '../game_rules.dart';
 import '../models/models.dart';
+import '../repository/game_repository.dart';
 import '../widgets/puzzle_board.dart';
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.api, this.startFresh = false});
+  const GameScreen({super.key, required this.repo, this.startFresh = false});
 
-  final ApiClient api;
+  final GameRepository repo;
   final bool startFresh;
 
   @override
@@ -21,9 +22,11 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> {
   Puzzle? _puzzle;
   ui.Image? _image;
+  Uint8List? _bytes;
   bool _loading = true;
   bool _finished = false;
   String? _error;
+  bool _errorIsOffline = false;
   Timer? _ticker;
   final Stopwatch _watch = Stopwatch();
   int _baseElapsed = 0;
@@ -40,14 +43,23 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
-    if (_puzzle != null && !_finished) _save(); // keep progress when leaving
+    final p = _puzzle;
+    if (p != null && !_finished) {
+      // Keep progress when the player leaves.
+      widget.repo.saveProgress(p.copyWith(elapsedMs: _elapsed)).catchError((_) {});
+    }
     super.dispose();
   }
 
-  Future<ui.Image> _fetchImage(String url) async {
-    final res = await http.get(Uri.parse(url));
-    if (res.statusCode != 200) throw Exception('Image download failed (${res.statusCode})');
-    final codec = await ui.instantiateImageCodec(res.bodyBytes, targetWidth: 1200);
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<ui.Image> _decode(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 1200);
     final frame = await codec.getNextFrame();
     return frame.image;
   }
@@ -60,40 +72,34 @@ class _GameScreenState extends State<GameScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _errorIsOffline = false;
       _finished = false;
     });
     try {
-      Puzzle? p = fresh ? null : await widget.api.currentPuzzle();
-      p ??= await widget.api.newPuzzle();
-      final img = await _fetchImage(p.imageUrl);
+      Puzzle? p = fresh ? null : await widget.repo.resumePuzzle();
+      p ??= await widget.repo.newPuzzle();
+      final bytes = await widget.repo.imageBytes(p);
+      final image = await _decode(bytes);
       if (!mounted) return;
 
+      _bytes = bytes;
       _baseElapsed = p.elapsedMs;
       _movesSinceSave = 0;
       _watch.start();
-      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
-      });
+      _startTicker();
       setState(() {
         _puzzle = p;
-        _image = img;
+        _image = image;
         _loading = false;
       });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _loading = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _error = friendlyError(e);
+        _errorIsOffline = e is GameException && e.needsInternet;
+        _loading = false;
+      });
     }
-  }
-
-  bool _isSolved(List<int> t) {
-    for (var i = 0; i < t.length; i++) {
-      if (t[i] != i) return false;
-    }
-    return true;
   }
 
   void _swap(int a, int b) {
@@ -108,7 +114,7 @@ class _GameScreenState extends State<GameScreen> {
     _puzzle = p.copyWith(tiles: tiles, moves: p.moves + 1, elapsedMs: _elapsed);
     setState(() {});
 
-    if (_isSolved(tiles)) {
+    if (isSolved(tiles)) {
       _complete();
     } else {
       _movesSinceSave++;
@@ -121,9 +127,9 @@ class _GameScreenState extends State<GameScreen> {
     if (p == null) return;
     _movesSinceSave = 0;
     try {
-      await widget.api.saveProgress(p.id, p.copyWith(elapsedMs: _elapsed));
+      await widget.repo.saveProgress(p.copyWith(elapsedMs: _elapsed));
     } catch (_) {
-      // Autosave is best-effort; the next save will retry.
+      // Saving progress is best-effort; the next save will try again.
     }
   }
 
@@ -131,11 +137,11 @@ class _GameScreenState extends State<GameScreen> {
     _finished = true;
     _watch.stop();
     _ticker?.cancel();
-    final p = _puzzle!;
+    final p = _puzzle!.copyWith(elapsedMs: _elapsed);
     try {
-      final r = await widget.api.complete(p.id, p.copyWith(elapsedMs: _elapsed));
+      final result = await widget.repo.complete(p);
       if (!mounted) return;
-      final next = await _showWin(r);
+      final next = await _showWin(result);
       if (!mounted) return;
       if (next == true) {
         _load(fresh: true);
@@ -144,23 +150,44 @@ class _GameScreenState extends State<GameScreen> {
       }
     } catch (e) {
       _finished = false;
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not save result: $e')));
-        setState(() {});
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save result: ${friendlyError(e)}')),
+      );
+      _watch.start();
+      _startTicker();
+      setState(() {});
     }
   }
 
   Future<bool?> _showWin(CompletionResult r) {
+    final String? saveNote;
+    if (!r.pendingSync) {
+      saveNote = null;
+    } else if (r.online) {
+      saveNote = 'Saving to your account…';
+    } else {
+      saveNote = 'Saved on this phone. Connect to the internet to save this score permanently.';
+    }
+
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: Text(r.levelsGained > 0 ? 'Level up!' : 'Puzzle solved!'),
-        content: Text(
-          '+${r.xpAwarded} XP\n'
-          'Level ${r.player.level} (${r.player.xp} / ${r.player.nextLevelXp} XP)',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '+${r.xpAwarded} XP\n'
+              'Level ${r.player.level} (${r.player.xp} / ${r.player.nextLevelXp} XP)',
+            ),
+            if (saveNote != null) ...[
+              const SizedBox(height: 12),
+              Text(saveNote, style: Theme.of(ctx).textTheme.bodySmall),
+            ],
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Home')),
@@ -171,15 +198,15 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _showReference() {
-    final p = _puzzle;
-    if (p == null) return;
-    showDialog(
+    final bytes = _bytes;
+    if (bytes == null) return;
+    showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(child: Image.network(p.imageUrl, fit: BoxFit.contain)),
+            Flexible(child: Image.memory(bytes, fit: BoxFit.contain)),
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
           ],
         ),
@@ -193,88 +220,111 @@ class _GameScreenState extends State<GameScreen> {
     return '${m.toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final p = _puzzle;
-
-    return Scaffold(
-        appBar: AppBar(
-          title: const Text('Puzzled'),
-          actions: [
-            if (p != null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: Text('Lv ${p.level} · ${p.gridSize}x${p.gridSize}'),
-                ),
-              ),
+  Widget _errorView(ThemeData theme) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _errorIsOffline ? Icons.wifi_off : Icons.error_outline,
+              size: 56,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(height: 16),
+            Text(_error!, textAlign: TextAlign.center),
+            const SizedBox(height: 20),
+            FilledButton(onPressed: () => _load(fresh: false), child: const Text('Retry')),
+            const SizedBox(height: 8),
+            OutlinedButton(onPressed: () => _load(fresh: true), child: const Text('Get a new puzzle')),
           ],
         ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_error!, textAlign: TextAlign.center),
-                          const SizedBox(height: 12),
-                          FilledButton(onPressed: () => _load(fresh: false), child: const Text('Retry')),
-                        ],
-                      ),
-                    ),
-                  )
-                : Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('Moves: ${p!.moves}'),
-                            Text(_formatTime(_elapsed)),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: PuzzleBoard(
-                              image: _image!,
-                              gridSize: p.gridSize,
-                              tiles: p.tiles,
-                              onSwap: _swap,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () => _load(fresh: true),
-                                icon: const Icon(Icons.skip_next),
-                                label: const Text('Skip'),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _showReference,
-                                icon: const Icon(Icons.image_outlined),
-                                label: const Text('Reference'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+      ),
+    );
+  }
+
+  Widget _boardView(Puzzle p, ui.Image image) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Moves: ${p.moves}'),
+              Text(_formatTime(_elapsed)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: PuzzleBoard(
+                image: image,
+                gridSize: p.gridSize,
+                tiles: p.tiles,
+                onSwap: _swap,
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _load(fresh: true),
+                  icon: const Icon(Icons.skip_next),
+                  label: const Text('Skip'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _showReference,
+                  icon: const Icon(Icons.image_outlined),
+                  label: const Text('Reference'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = _puzzle;
+    final image = _image;
+
+    final Widget body;
+    if (_error != null) {
+      body = _errorView(theme);
+    } else if (_loading || p == null || image == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      body = _boardView(p, image);
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Puzzled'),
+        actions: [
+          if (p != null)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Text('Lv ${p.level} · ${p.gridSize}x${p.gridSize}'),
+              ),
+            ),
+        ],
+      ),
+      body: body,
     );
   }
 }

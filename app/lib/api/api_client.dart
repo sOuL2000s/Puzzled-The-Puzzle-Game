@@ -24,12 +24,17 @@ class ApiClient {
         'X-Player-Id': playerId,
       };
 
-  Future<dynamic> _send(String method, String path, {Map<String, dynamic>? body}) async {
+  Future<dynamic> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     final uri = Uri.parse('${AppConfig.apiBase}/api$path');
     final req = http.Request(method, uri)..headers.addAll(_headers);
     if (body != null) req.body = jsonEncode(body);
 
-    final streamed = await req.send().timeout(const Duration(seconds: 30));
+    final streamed = await req.send().timeout(timeout);
     final res = await http.Response.fromStream(streamed);
     final data = res.body.isEmpty ? null : jsonDecode(res.body);
 
@@ -78,5 +83,24 @@ class ApiClient {
       'elapsedMs': p.elapsedMs,
     });
     return CompletionResult.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Uploads puzzles finished offline. Returns the player's updated stats.
+  /// An empty list just refreshes the stats.
+  Future<Player> syncCompletions(List<PendingCompletion> items) async {
+    final j = await _send(
+      'POST',
+      '/sync',
+      body: {'completions': items.map((e) => e.toJson()).toList()},
+      timeout: const Duration(seconds: 90), // the free server can take a while to wake
+    );
+    return Player.fromJson((j as Map<String, dynamic>)['player'] as Map<String, dynamic>);
+  }
+
+  /// Random picture references to download for offline play.
+  Future<List<ImageRef>> sampleImages(int count) async {
+    final j = await _send('GET', '/images/sample?count=$count');
+    final list = (j as Map<String, dynamic>)['images'] as List;
+    return list.map((e) => ImageRef.fromJson(e as Map<String, dynamic>)).toList();
   }
 }

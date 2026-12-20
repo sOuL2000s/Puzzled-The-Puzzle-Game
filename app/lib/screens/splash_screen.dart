@@ -1,9 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
+import '../player_id.dart';
+import '../repository/game_repository.dart';
+import '../repository/offline_game_repository.dart';
+import '../repository/remote_game_repository.dart';
 import '../services/server_wake.dart';
 import 'home_screen.dart';
 
-/// Shown on launch until the API is awake and connected to its database.
+/// Shown on launch.
+/// Phones open the game at once, because they work without internet.
+/// The website waits until the API is awake and connected to its database.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -31,6 +39,26 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   }
 
   Future<void> _connect() async {
+    if (!kIsWeb) {
+      await _openOffline();
+    } else {
+      await _openWebsite();
+    }
+  }
+
+  Future<void> _openOffline() async {
+    try {
+      final id = await loadOrCreatePlayerId();
+      final repo = await OfflineGameRepository.open(id);
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!mounted) return;
+      _goHome(repo);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _openWebsite() async {
     setState(() {
       _failed = false;
       _elapsed = Duration.zero;
@@ -43,16 +71,24 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     );
     if (!mounted) return;
 
-    if (ready) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-      );
-    } else {
+    if (!ready) {
       setState(() => _failed = true);
+      return;
     }
+
+    final id = await loadOrCreatePlayerId();
+    if (!mounted) return;
+    _goHome(RemoteGameRepository(ApiClient(id)));
+  }
+
+  void _goHome(GameRepository repo) {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => HomeScreen(repo: repo)),
+    );
   }
 
   String get _statusText {
+    if (!kIsWeb) return 'Loading Puzzled…';
     final s = _elapsed.inSeconds;
     if (s < 8) return 'Connecting to Puzzled…';
     if (s < 45) {
@@ -89,16 +125,23 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   const SizedBox(width: 220, child: LinearProgressIndicator()),
                   const SizedBox(height: 16),
                   Text(_statusText, textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  Text('${_elapsed.inSeconds}s', style: theme.textTheme.bodySmall),
+                  if (kIsWeb) ...[
+                    const SizedBox(height: 8),
+                    Text('${_elapsed.inSeconds}s', style: theme.textTheme.bodySmall),
+                  ],
                 ] else ...[
-                  const Text(
-                    "Couldn't reach the server after a few minutes. Check your connection and try again.",
+                  Text(
+                    kIsWeb
+                        ? "Couldn't reach the server after a few minutes. Check your connection and try again."
+                        : "Couldn't start Puzzled. Please try again.",
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    onPressed: _connect,
+                    onPressed: () {
+                      setState(() => _failed = false);
+                      _connect();
+                    },
                     icon: const Icon(Icons.refresh),
                     label: const Text('Try again'),
                   ),

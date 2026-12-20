@@ -57,6 +57,10 @@ puzzled/
 - **Level up**: each level needs `100 × level` XP. Surplus XP carries over.
 - **Progress**: the board autosaves every 5 moves and when you leave, so you can
   resume on any device with the same player ID.
+- **Offline (Android and iOS)**: the phone app plays without internet. Progress and
+  finished puzzles are kept on the phone and sent to the server when it is back
+  online. Internet is needed to save scores permanently. Players can download picture
+  sets from the home screen before going offline. The website always needs internet.
 
 ## API reference
 
@@ -71,6 +75,8 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 | PUT | `/api/puzzles/:id/progress` | autosave `{tiles, moves, elapsedMs}` |
 | POST | `/api/puzzles/:id/complete` | submit a solved board, award XP, level up |
 | GET | `/api/puzzles/history` | last 50 completed puzzles |
+| POST | `/api/sync` | upload puzzles finished offline (`{completions: [...]}`), each counted once |
+| GET | `/api/images/sample?count=N` | random picture references for offline download (max 50) |
 
 ## Notes
 

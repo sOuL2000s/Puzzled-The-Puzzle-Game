@@ -28,3 +28,15 @@ deployed API, pass `--dart-define=API_BASE=https://your-api.onrender.com`.
 | iOS | `pipeline.yml` | `Puzzled-vX.Y.Z-unsigned.ipa` attached to the same Release |
 
 All builds use the repository variable `API_BASE` as the backend URL.
+
+## Offline play (Android and iOS)
+
+- `lib/repository/offline_game_repository.dart` plays from the phone's own storage. Puzzle
+  state, level and XP live in shared preferences. Picture files live in the app's support
+  folder. Up to 100 pictures are kept, oldest removed first.
+- Finished puzzles wait in a queue and are sent to `POST /api/sync` whenever the API can be
+  reached. The queue is sent when the app opens or comes back to the front, after each
+  solve, and on a retry timer (30 s doubling to 5 min). Each result is counted once.
+- `lib/repository/remote_game_repository.dart` is the website version and needs internet.
+- `lib/platform/` holds the phone-only file and network code. It is behind a conditional import,
+  so the website build never loads `dart:io`.

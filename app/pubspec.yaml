@@ -1,7 +1,7 @@
 name: puzzled
 description: Puzzled - solve ever-changing puzzles built from internet images.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+1
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.1
+  path_provider: ^2.1.4
   shared_preferences: ^2.2.3
   uuid: ^4.4.0
 

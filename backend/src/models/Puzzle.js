@@ -22,11 +22,18 @@ const puzzleSchema = new mongoose.Schema(
     },
     xpAwarded: { type: Number, default: 0 },
     completedAt: { type: Date },
+    // Set for puzzles finished offline on a phone. The phone's own id makes
+    // re-sending the same result harmless (it is only counted once).
+    clientId: { type: String },
   },
   { timestamps: true }
 );
 
 puzzleSchema.index({ player: 1, status: 1 });
 puzzleSchema.index({ player: 1, imageId: 1 });
+puzzleSchema.index(
+  { player: 1, clientId: 1 },
+  { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('Puzzle', puzzleSchema);

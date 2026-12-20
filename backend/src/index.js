@@ -8,6 +8,8 @@ const { connectDb } = require('./db');
 const { startKeepAlive } = require('./keepAlive');
 const playersRouter = require('./routes/players');
 const puzzlesRouter = require('./routes/puzzles');
+const syncRouter = require('./routes/sync');
+const imagesRouter = require('./routes/images');
 
 const app = express();
 app.use(cors());
@@ -19,6 +21,8 @@ app.get('/api/health', (req, res) =>
 );
 app.use('/api/me', playersRouter);
 app.use('/api/puzzles', puzzlesRouter);
+app.use('/api/sync', syncRouter);
+app.use('/api/images', imagesRouter);
 
 // Website: serve the Flutter web build from the same origin if it exists.
 const webDir = path.resolve(__dirname, '..', config.webDir);
