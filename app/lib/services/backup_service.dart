@@ -54,15 +54,16 @@ class BackupService {
   /// Puzzles already on the account are skipped, so importing the same file twice is safe.
   /// Returns null if the player cancelled.
   static Future<BackupImportResult?> importBackup() async {
-    final picked = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['json'],
-      withData: true,
     );
-    if (picked == null || picked.files.isEmpty) return null;
+    if (picked == null) return null;
 
-    final bytes = picked.files.single.bytes;
-    if (bytes == null) {
+    final Uint8List bytes;
+    try {
+      bytes = await picked.readAsBytes();
+    } catch (_) {
       throw const FormatException("Couldn't read that file. Choose the backup you exported from Puzzled.");
     }
 
