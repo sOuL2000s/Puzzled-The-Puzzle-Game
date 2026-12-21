@@ -1,0 +1,9 @@
+# Used by the website job only (that job creates web/ and nothing else).
+flutter_launcher_icons:
+  android: false
+  ios: false
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#6D5DF6"
+    theme_color: "#6D5DF6"

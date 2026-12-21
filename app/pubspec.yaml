@@ -28,17 +28,3 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/app_icon.png
-
-# Run after `flutter create`: dart run flutter_launcher_icons
-flutter_launcher_icons:
-  android: true
-  ios: true
-  remove_alpha_ios: true
-  image_path: "assets/icon/app_icon.png"
-  adaptive_icon_background: "#6D5DF6"
-  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
-  web:
-    generate: true
-    image_path: "assets/icon/app_icon.png"
-    background_color: "#6D5DF6"
-    theme_color: "#6D5DF6"
