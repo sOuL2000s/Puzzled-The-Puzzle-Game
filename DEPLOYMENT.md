@@ -60,6 +60,26 @@ In your repository: **Settings > Secrets and variables > Actions**.
 | `NETLIFY_AUTH_TOKEN` | Netlify personal access token (step 5) | website deploy |
 | `NETLIFY_SITE_ID` | Netlify site ID (step 5) | website deploy |
 | `RENDER_DEPLOY_HOOK_URL` | Render deploy hook (optional, step 3) | API deploy from GitHub |
+| `ANDROID_SIGNING_KEYSTORE` | Base64 keystore file, see "Android signing key" below | Android APK builds |
+
+### Android signing key
+
+Android only updates an installed app when the new APK is signed with the same key as the old one.
+Set this up once, then every release can install over the previous one.
+
+1. Create the keystore on your computer (needs Java's `keytool`):
+
+   ```sh
+   keytool -genkeypair -v -keystore puzzled.keystore -storepass android -keypass android \
+     -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+     -dname "CN=Android Debug,O=Android,C=US"
+   ```
+
+2. Encode it as one line of text: `base64 -w0 puzzled.keystore` (on macOS: `base64 -i puzzled.keystore`).
+3. Paste that text as the secret `ANDROID_SIGNING_KEYSTORE`.
+4. Keep `puzzled.keystore` somewhere safe. If you lose it, users must uninstall the app before a new one installs.
+
+Because earlier APKs were signed with random keys, **uninstall the app once** before installing the first build made with this key. Every update after that installs over the previous version.
 
 ## 5. Deploy the website (Netlify)
 
@@ -120,4 +140,9 @@ and click **Run workflow**. It only creates a release when there are new app cha
   `API_BASE` in GitHub matches it, then redeploy the website and mobile builds.
 - **Image failures**: check Render logs for `IMAGE_REPO is not configured` or a GitHub rate-limit
   error. Add `GITHUB_TOKEN` in Render to raise the limit.
+- **"App not installed as package conflicts with an existing package"**: the new APK is signed with
+  a different key than the installed one. Check that `ANDROID_SIGNING_KEYSTORE` is set and is the same
+  file every time (see "Android signing key"). Uninstall once to switch keys.
+- **Website shows an old version number**: the website version is set from the release tag in the
+  web deploy job. Redeploy after the pipeline has run.
 - **MongoDB connection errors**: confirm the Atlas user, password, and `0.0.0.0/0` network access.

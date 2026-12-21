@@ -217,66 +217,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 112,
-            height: 112,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CircularProgressIndicator(
-                  value: p == null ? null : progress,
-                  strokeWidth: 10,
-                  strokeCap: StrokeCap.round,
-                  backgroundColor: Colors.white24,
-                  color: kSun,
-                ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // The badge scales with the card, so it stays in proportion on phones and wide screens.
+          final ring = (box.maxWidth * 0.34).clamp(96.0, 132.0).toDouble();
+          return Row(
+            children: [
+              _LevelRing(
+                size: ring,
+                level: p?.level ?? 1,
+                progress: p == null ? null : progress,
+              ),
+              SizedBox(width: ring * 0.2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('LEVEL', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
                     Text(
-                      '${p?.level ?? 1}',
-                      style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w900, height: 1.05),
+                      session.isLoggedIn ? 'Hey, ${session.displayName}!' : 'Ready to puzzle?',
+                      style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: 40,
+                      child: WittyLine(
+                        lines: _playLines,
+                        align: TextAlign.left,
+                        style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      p == null ? 'Loading your stats…' : '${p.xp} / ${p.nextLevelXp} XP to level ${p.level + 1}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      p == null ? '' : '${p.puzzlesSolved} solved · ${p.totalMoves} moves',
+                      style: const TextStyle(color: Colors.white70),
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 22),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  session.isLoggedIn ? 'Hey, ${session.displayName}!' : 'Ready to puzzle?',
-                  style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 4),
-                SizedBox(
-                  height: 40,
-                  child: WittyLine(
-                    lines: _playLines,
-                    align: TextAlign.left,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  p == null ? 'Loading your stats…' : '${p.xp} / ${p.nextLevelXp} XP to level ${p.level + 1}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  p == null ? '' : '${p.puzzlesSolved} solved · ${p.totalMoves} moves',
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -517,7 +502,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           icon: const Icon(Icons.system_update_alt_rounded),
         ),
         const SizedBox(width: 4),
-        Flexible(
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220),
           child: ActionChip(
           avatar: CircleAvatar(
             backgroundColor: theme.colorScheme.primaryContainer,
@@ -571,6 +557,65 @@ class _Banner extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Level badge: a progress ring with the level number. Every size is a fraction of
+/// [size], and the text is scaled down if it would not fit, so nothing crowds the ring.
+class _LevelRing extends StatelessWidget {
+  const _LevelRing({required this.size, required this.level, required this.progress});
+
+  final double size;
+  final int level;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CircularProgressIndicator(
+            value: progress,
+            strokeWidth: size * 0.09,
+            strokeCap: StrokeCap.round,
+            backgroundColor: Colors.white24,
+            color: kSun,
+          ),
+          Padding(
+            padding: EdgeInsets.all(size * 0.2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'LEVEL',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: size * 0.1,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  Text(
+                    '$level',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: size * 0.34,
+                      fontWeight: FontWeight.w900,
+                      height: 1.0,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

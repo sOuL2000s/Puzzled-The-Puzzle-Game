@@ -128,6 +128,14 @@ jobs:
           # Remove stray flavor-named configs: their presence makes the tool ignore -f.
           rm -f flutter_launcher_icons-*.yaml
           dart run flutter_launcher_icons -f icon-configs/web.yaml
+      - name: Set website version from the release tag
+        # Flutter web reads its version from pubspec.yaml (version.json), so set it here.
+        env:
+          VERSION: ${{ needs.version.outputs.tag }}
+        run: |
+          sed -i "s/^version: .*/version: ${VERSION#v}+${{ github.run_number }}/" pubspec.yaml
+          grep "^version:" pubspec.yaml
+
       - name: Build website
         run: flutter build web --release --dart-define=API_BASE=${{ vars.API_BASE }}
 
@@ -191,6 +199,21 @@ jobs:
           # Remove stray flavor-named configs: their presence makes the tool ignore -f.
           rm -f flutter_launcher_icons-*.yaml
           dart run flutter_launcher_icons -f icon-configs/android.yaml
+
+      - name: Sign with the fixed release key
+        # Every release must use the same signing key, or Android refuses to update
+        # the installed app ("conflicting package"). The release APK uses the debug
+        # signing config, so we put a stored keystore in place of the random one
+        # GitHub generates on each runner. See DEPLOYMENT.md, "Android signing key".
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Add the secret ANDROID_SIGNING_KEYSTORE (see DEPLOYMENT.md)."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
 
       - name: Build APK
         run: >
