@@ -42,7 +42,7 @@ class BackupService {
     );
     final puzzles = '$count puzzle${count == 1 ? '' : 's'}';
     try {
-      await Share.shareXFiles([file], subject: 'Puzzled backup');
+      await SharePlus.instance.share(ShareParams(files: [file], subject: 'Puzzled backup'));
       return 'Backup ready with $puzzles. Keep the file somewhere safe.';
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: text));
