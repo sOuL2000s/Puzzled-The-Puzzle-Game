@@ -75,6 +75,9 @@ abstract class GameRepository extends ChangeNotifier {
   /// Records a solved puzzle and returns the reward.
   Future<CompletionResult> complete(Puzzle p);
 
+  /// Clears the account's stats from this device after logging out.
+  Future<void> resetStatsForLogout();
+
   /// Downloads [count] pictures for offline play. Returns how many were new.
   Future<int> downloadForOffline(int count, {void Function(int done, int total)? onProgress});
 }

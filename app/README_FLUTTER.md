@@ -40,3 +40,17 @@ All builds use the repository variable `API_BASE` as the backend URL.
 - `lib/repository/remote_game_repository.dart` is the website version and needs internet.
 - `lib/platform/` holds the phone-only file and network code. It is behind a conditional import,
   so the website build never loads `dart:io`.
+
+## Accounts, backups and updates
+
+- `lib/session.dart` keeps the device's guest id and, when logged in, the account token.
+  `ApiClient` sends `Authorization: Bearer <token>` when there is one, and the guest id otherwise.
+- `lib/screens/auth_screen.dart` validates email and password the same way the server does, and
+  shows live password checks while you sign up.
+- `lib/services/backup_service.dart` exports and restores the JSON backup. Restore sends the
+  puzzles through `POST /api/sync`, which skips anything already on the account.
+- `lib/services/update_service.dart` reads the latest GitHub release and compares versions.
+  On Android the APK is downloaded through the browser; on iOS the release page opens.
+- App icon: `assets/icon/app_icon.png` (and the Android adaptive foreground). The pipeline runs
+  `dart run flutter_launcher_icons` after `flutter create`, so the icon is applied to Android,
+  iOS and the website. To change the icon, replace those PNGs.

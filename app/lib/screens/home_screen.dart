@@ -1,10 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/models.dart';
+import '../api/api_client.dart';
 import '../repository/game_repository.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/brand.dart';
+import '../widgets/update_dialog.dart';
+import 'account_screen.dart';
+import 'auth_screen.dart';
 import 'game_screen.dart';
 import 'splash_screen.dart';
+
+const _playLines = [
+  'Every puzzle is a brand-new picture.',
+  'Your tiles are getting restless.',
+  'Slide, swap, scheme.',
+  'Today is a great day to out-puzzle yourself.',
+];
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.repo});
@@ -39,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Whenever the app comes back to the front, try to send any waiting scores.
+    // Coming back to the app: try to send any waiting scores.
     if (state == AppLifecycleState.resumed && widget.repo.canPlayOffline) {
       widget.repo.syncNow();
     }
@@ -50,7 +63,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await widget.repo.refresh();
       if (mounted) setState(() => _error = null);
     } catch (e) {
-      if (mounted) {
+      if (!mounted) return;
+      if (e is ApiException && e.status == 401) {
+        // The login expired and has been cleared. Try again, now as a guest.
+        await _refresh();
+      } else {
         setState(() => _error = 'Could not reach the server.\n${friendlyError(e)}');
       }
     }
@@ -64,17 +81,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Play offline'),
+      builder: (dialogContext) => AlertDialog(
+        icon: const AppLogo(size: 56, glow: false),
+        title: const Text('Puzzled works offline!', textAlign: TextAlign.center),
         content: const Text(
-          'Puzzled works without internet. Your progress is kept on this phone.\n\n'
+          'Play without internet. Your progress is kept on this phone.\n\n'
           'Internet is needed to save your scores permanently to your account. '
-          'Scores you finish offline wait on this phone and are saved automatically '
-          'as soon as you are back online.\n\n'
-          'Tip: download puzzle pictures from this screen before you go offline.',
+          'Scores you finish offline wait here and save automatically once you are back online.\n\n'
+          'Tip: download some puzzle pictures before you head off somewhere with no signal.',
         ),
         actions: [
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Got it')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("Let's go!")),
         ],
       ),
     );
@@ -83,15 +100,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _play({required bool fresh}) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => GameScreen(repo: widget.repo, startFresh: fresh)),
+      MaterialPageRoute<void>(builder: (_) => GameScreen(repo: widget.repo, startFresh: fresh)),
     );
     if (!mounted) return;
     _refresh();
   }
 
-  void _reconnect() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const SplashScreen()),
+  void _openAccount() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => AccountScreen(repo: widget.repo)),
+    ).then((_) {
+      if (mounted) _refresh();
+    });
+  }
+
+  void _openAuth({required bool signup}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => AuthScreen(startInSignup: signup)),
     );
   }
 
@@ -102,15 +129,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _chooseDownload() async {
     final count = await showDialog<int>(
       context: context,
-      builder: (ctx) => SimpleDialog(
+      builder: (dialogContext) => SimpleDialog(
         title: const Text('How many puzzles?'),
+        contentPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
         children: [
           for (final n in const [10, 25, 50])
             SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, n),
+              onPressed: () => Navigator.pop(dialogContext, n),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text('$n puzzles'),
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                child: Text('$n puzzles', style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
             ),
         ],
@@ -148,8 +176,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Shows what is waiting to sync, or that the phone is offline. Null when all is well.
-  Widget? _statusBanner(ThemeData theme) {
+  /// Status for scores waiting to save, or for being offline. Null when everything is fine.
+  Widget? _syncBanner(ThemeData theme) {
     final repo = widget.repo;
     if (!repo.canPlayOffline) return null;
 
@@ -161,94 +189,224 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? 'Saving your scores to your account…'
           : '$pending score${pending == 1 ? '' : 's'} saved on this phone only. '
               'Connect to the internet to save ${pending == 1 ? 'it' : 'them'} permanently.';
-      icon = repo.syncing ? Icons.sync : Icons.cloud_off_outlined;
+      icon = repo.syncing ? Icons.sync_rounded : Icons.cloud_off_rounded;
     } else if (repo.network == NetworkState.offline) {
-      text = "You're offline. You can keep playing, and your progress stays on this phone. "
-          'Connect to the internet to save scores permanently.';
-      icon = Icons.wifi_off;
+      text = "You're offline, but you can keep playing. Your progress stays on this phone, "
+          'and scores save to your account once you are back online.';
+      icon = Icons.wifi_off_rounded;
     } else {
       return null;
     }
+    return _Banner(
+      icon: icon,
+      text: text,
+      warm: pending > 0,
+    );
+  }
 
-    final bg = pending > 0 ? theme.colorScheme.tertiaryContainer : theme.colorScheme.secondaryContainer;
-    final fg = pending > 0 ? theme.colorScheme.onTertiaryContainer : theme.colorScheme.onSecondaryContainer;
+  Widget _heroCard(ThemeData theme) {
+    final p = widget.repo.player;
+    final session = Session.current;
+    final double progress =
+        p == null || p.nextLevelXp == 0 ? 0.0 : (p.xp / p.nextLevelXp).clamp(0.0, 1.0).toDouble();
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+    return SoftCard(
+      padding: const EdgeInsets.all(24),
+      gradient: const LinearGradient(
+        colors: [kViolet, Color(0xFF9B6BFF), kCoral],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: fg),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: TextStyle(color: fg))),
+          SizedBox(
+            width: 112,
+            height: 112,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  value: p == null ? null : progress,
+                  strokeWidth: 10,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: Colors.white24,
+                  color: kSun,
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('LEVEL', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+                    Text(
+                      '${p?.level ?? 1}',
+                      style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w900, height: 1.05),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 22),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  session.isLoggedIn ? 'Hey, ${session.displayName}!' : 'Ready to puzzle?',
+                  style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 40,
+                  child: WittyLine(
+                    lines: _playLines,
+                    align: TextAlign.left,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  p == null ? 'Loading your stats…' : '${p.xp} / ${p.nextLevelXp} XP to level ${p.level + 1}',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  p == null ? '' : '${p.puzzlesSolved} solved · ${p.totalMoves} moves',
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _statsCard(ThemeData theme, Player p) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Level ${p.level}', style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 12),
-            LinearProgressIndicator(
-              value: p.nextLevelXp == 0 ? 0 : p.xp / p.nextLevelXp,
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(4),
-            ),
-            const SizedBox(height: 6),
-            Text('${p.xp} / ${p.nextLevelXp} XP'),
-            const SizedBox(height: 12),
-            Text('Puzzles solved: ${p.puzzlesSolved}'),
-          ],
+  Widget _actionsColumn(ThemeData theme) {
+    final repo = widget.repo;
+    final session = Session.current;
+    final banner = _syncBanner(theme);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (session.sessionExpired) ...[
+          _Banner(
+            icon: Icons.lock_clock_rounded,
+            text: 'Your login has expired. Log in again to keep your progress syncing.',
+            warm: true,
+            onTap: () => _openAuth(signup: false),
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (banner != null) ...[banner, const SizedBox(height: 14)],
+        FilledButton.icon(
+          onPressed: () => _play(fresh: false),
+          icon: const Icon(Icons.play_arrow_rounded, size: 28),
+          label: const Text('Continue / play'),
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 64), textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         ),
-      ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => _play(fresh: true),
+          icon: const Icon(Icons.shuffle_rounded),
+          label: const Text('New random puzzle'),
+        ),
+        if (!session.isLoggedIn) ...[
+          const SizedBox(height: 22),
+          SoftCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.cloud_sync_rounded, color: theme.colorScheme.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Guest mode',
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Your progress is saved only on this device or browser. Uninstalling, reinstalling, clearing browser data or switching browser erases it. Create a free account to keep it safe everywhere.',
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonal(
+                        onPressed: () => _openAuth(signup: true),
+                        child: const Text('Sign up'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => _openAuth(signup: false),
+                        child: const Text('Log in'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (repo.canPlayOffline) ...[
+          const SizedBox(height: 22),
+          _offlineCard(theme),
+        ],
+      ],
     );
   }
 
   Widget _offlineCard(ThemeData theme) {
     final repo = widget.repo;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.download_for_offline_outlined, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Text('Play offline', style: theme.textTheme.titleMedium),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${repo.offlinePuzzleCount} puzzle picture${repo.offlinePuzzleCount == 1 ? '' : 's'} '
-              'saved on this phone. Download more before you go offline. '
-              'Downloading uses internet data.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 12),
-            if (_downloading) ...[
-              LinearProgressIndicator(value: _dlTotal == 0 ? null : _dlDone / _dlTotal),
-              const SizedBox(height: 6),
-              Text('Downloading $_dlDone of $_dlTotal…'),
-            ] else
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _chooseDownload,
-                  icon: const Icon(Icons.cloud_download_outlined),
-                  label: const Text('Download puzzles'),
+    final count = repo.offlinePuzzleCount;
+    return SoftCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.download_for_offline_rounded, color: theme.colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Play offline',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
-          ],
-        ),
+              Chip(
+                visualDensity: VisualDensity.compact,
+                label: Text('$count ready'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Download picture sets before you go somewhere with no signal. Downloading uses internet data.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 14),
+          if (_downloading) ...[
+            LinearProgressIndicator(
+              minHeight: 8,
+              value: _dlTotal == 0 ? null : _dlDone / _dlTotal,
+            ),
+            const SizedBox(height: 8),
+            Text('Downloading $_dlDone of $_dlTotal…', style: theme.textTheme.bodySmall),
+          ] else
+            OutlinedButton.icon(
+              onPressed: _chooseDownload,
+              icon: const Icon(Icons.cloud_download_outlined),
+              label: const Text('Download puzzles'),
+            ),
+        ],
       ),
     );
   }
@@ -263,85 +421,147 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildScreen(BuildContext context) {
     final theme = Theme.of(context);
-    final repo = widget.repo;
-    final p = repo.player;
-    final banner = _statusBanner(theme);
+    final session = Session.current;
+    final initial = session.isLoggedIn ? session.displayName.substring(0, 1).toUpperCase() : null;
 
-    final List<Widget> middle;
+    final Widget body;
     if (_error != null) {
-      middle = [
-        Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: theme.colorScheme.error)),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: _reconnect,
-          icon: const Icon(Icons.refresh),
-          label: const Text('Reconnect'),
-        ),
-      ];
-    } else if (p == null) {
-      middle = const [Center(child: CircularProgressIndicator())];
-    } else {
-      middle = [
-        _statsCard(theme, p),
-        const SizedBox(height: 24),
-        FilledButton(
-          onPressed: () => _play(fresh: false),
-          child: const Padding(
-            padding: EdgeInsets.all(14),
-            child: Text('Continue / Play'),
+      body = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 56, color: theme.colorScheme.error),
+          const SizedBox(height: 12),
+          Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: theme.colorScheme.error)),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(builder: (_) => const SplashScreen()),
+            ),
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Try again'),
           ),
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton(
-          onPressed: () => _play(fresh: true),
-          child: const Padding(
-            padding: EdgeInsets.all(14),
-            child: Text('New random puzzle'),
-          ),
-        ),
-        if (repo.canPlayOffline) ...[
-          const SizedBox(height: 24),
-          _offlineCard(theme),
         ],
-      ];
+      );
+    } else if (widget.repo.player == null) {
+      body = const Padding(
+        padding: EdgeInsets.all(40),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    } else {
+      body = LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 900;
+          final hero = _heroCard(theme);
+          final actions = _actionsColumn(theme);
+          if (wide) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 5, child: hero),
+                const SizedBox(width: 24),
+                Expanded(flex: 4, child: actions),
+              ],
+            );
+          }
+          return Column(
+            children: [hero, const SizedBox(height: 18), actions],
+          );
+        },
+      );
     }
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
+      body: BrandBackground(
+        child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Puzzled',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.displayMedium?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Every puzzle is a new picture.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                  if (repo.canPlayOffline) ...[
-                    const SizedBox(height: 6),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1080),
+                child: Column(
+                  children: [
+                    _topBar(theme, initial),
+                    const SizedBox(height: 20),
                     Text(
-                      'Internet is needed to save your scores permanently.',
+                      'Slide it. Solve it. Brag about it.',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
+                    const SizedBox(height: 20),
+                    body,
                   ],
-                  const SizedBox(height: 24),
-                  if (banner != null) ...[banner, const SizedBox(height: 16)],
-                  ...middle,
-                ],
+                ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _topBar(ThemeData theme, String? initial) {
+    return Row(
+      children: [
+        const AppLogo(size: 44, glow: false),
+        const SizedBox(width: 12),
+        Text(
+          'Puzzled',
+          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 0.5),
+        ),
+        const Spacer(),
+        IconButton(
+          tooltip: 'Check for updates',
+          onPressed: () => showUpdateCheck(context),
+          icon: const Icon(Icons.system_update_alt_rounded),
+        ),
+        const SizedBox(width: 4),
+        ActionChip(
+          avatar: CircleAvatar(
+            backgroundColor: theme.colorScheme.primaryContainer,
+            child: initial == null
+                ? Icon(Icons.person_outline_rounded, size: 18, color: theme.colorScheme.onPrimaryContainer)
+                : Text(
+                    initial,
+                    style: TextStyle(fontWeight: FontWeight.w800, color: theme.colorScheme.onPrimaryContainer),
+                  ),
+          ),
+          label: Text(initial == null ? 'Log in' : Session.current.displayName),
+          onPressed: _openAccount,
+        ),
+      ],
+    );
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({required this.icon, required this.text, this.warm = false, this.onTap});
+
+  final IconData icon;
+  final String text;
+  final bool warm;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bg = warm ? scheme.tertiaryContainer : scheme.secondaryContainer;
+    final fg = warm ? scheme.onTertiaryContainer : scheme.onSecondaryContainer;
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: fg),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: TextStyle(color: fg, height: 1.35))),
+              if (onTap != null) Icon(Icons.chevron_right_rounded, color: fg),
+            ],
           ),
         ),
       ),

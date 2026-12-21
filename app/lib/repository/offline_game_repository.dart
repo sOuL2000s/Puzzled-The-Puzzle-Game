@@ -17,9 +17,9 @@ import 'game_repository.dart';
 /// Phone version. Puzzles are played from this phone's storage, so no internet is needed.
 /// Finished puzzles wait in a queue and are sent to the server whenever it can be reached.
 class OfflineGameRepository extends GameRepository {
-  OfflineGameRepository._(SharedPreferences prefs, String playerId)
+  OfflineGameRepository._(SharedPreferences prefs)
       : _prefs = prefs,
-        _api = ApiClient(playerId);
+        _api = ApiClient();
 
   static const _stateKey = 'offline_state_v1';
   static const _maxCachedPictures = 100;
@@ -44,9 +44,9 @@ class OfflineGameRepository extends GameRepository {
   Timer? _retryTimer;
   int _retryDelaySec = 30;
 
-  static Future<OfflineGameRepository> open(String playerId) async {
+  static Future<OfflineGameRepository> open() async {
     final prefs = await SharedPreferences.getInstance();
-    final repo = OfflineGameRepository._(prefs, playerId);
+    final repo = OfflineGameRepository._(prefs);
     repo._restore();
     return repo;
   }
@@ -121,6 +121,15 @@ class OfflineGameRepository extends GameRepository {
     super.dispose();
   }
 
+  /// After logging out: forget the account's stats on this device. Unfinished puzzles and
+  /// downloaded pictures stay, so nothing the player was in the middle of is lost.
+  Future<void> resetStatsForLogout() async {
+    _player = Player.fresh();
+    _recentIds.clear();
+    await _persist();
+    notifyListeners();
+  }
+
   // ---- Connection and sync -----------------------------------------------
 
   /// Checks that the API host resolves. Marks the phone offline if it does not.
@@ -154,10 +163,10 @@ class OfflineGameRepository extends GameRepository {
       // Always makes at least one call, which also refreshes the stats.
       do {
         final batch = _pending.take(_syncBatch).toList();
-        final updated = await _api.syncCompletions(batch);
+        final result = await _api.syncCompletions(batch);
         final sent = batch.map((b) => b.clientId).toSet();
         _pending.removeWhere((e) => sent.contains(e.clientId));
-        _player = updated;
+        _player = result.player;
         await _persist();
       } while (_pending.isNotEmpty);
 

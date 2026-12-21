@@ -213,3 +213,52 @@ class CompletionResult {
         player: Player.fromJson(j['player'] as Map<String, dynamic>),
       );
 }
+
+class AccountInfo {
+  AccountInfo({required this.id, required this.email, required this.name});
+
+  final String id;
+  final String email;
+  final String name;
+
+  factory AccountInfo.fromJson(Map<String, dynamic> j) => AccountInfo(
+        id: j['id'] as String,
+        email: j['email'] as String,
+        name: (j['name'] as String?) ?? '',
+      );
+}
+
+class AuthResult {
+  AuthResult({required this.token, required this.account, required this.player});
+
+  final String token;
+  final AccountInfo account;
+  final Player player;
+
+  factory AuthResult.fromJson(Map<String, dynamic> j) => AuthResult(
+        token: j['token'] as String,
+        account: AccountInfo.fromJson(j['user'] as Map<String, dynamic>),
+        player: Player.fromJson(j['player'] as Map<String, dynamic>),
+      );
+}
+
+class SyncResult {
+  SyncResult({
+    required this.player,
+    required this.applied,
+    required this.duplicates,
+    required this.rejected,
+  });
+
+  final Player player;
+  final int applied; // new puzzles added to the account
+  final int duplicates; // already on the account, so skipped
+  final int rejected; // not valid puzzles, so skipped
+
+  factory SyncResult.fromJson(Map<String, dynamic> j) => SyncResult(
+        player: Player.fromJson(j['player'] as Map<String, dynamic>),
+        applied: (j['applied'] as num?)?.toInt() ?? 0,
+        duplicates: (j['duplicates'] as num?)?.toInt() ?? 0,
+        rejected: (j['rejected'] as num?)?.toInt() ?? 0,
+      );
+}

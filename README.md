@@ -57,6 +57,15 @@ puzzled/
 - **Level up**: each level needs `100 × level` XP. Surplus XP carries over.
 - **Progress**: the board autosaves every 5 moves and when you leave, so you can
   resume on any device with the same player ID.
+- **Accounts**: sign up or log in with email and password. Passwords are stored as bcrypt
+  hashes, and logins last 30 days. Each account's level, XP, history and finished puzzles live
+  in MongoDB, so they follow you to every phone and browser. Progress made as a guest on a
+  device moves into the account when you sign up or log in, so nothing is lost.
+- **Backups**: *Account → Back up my progress* saves a JSON file. *Restore from a backup*
+  adds its puzzles to any account. Puzzles already on the account are skipped, so restoring the
+  same file twice is safe.
+- **Check for updates**: the app asks GitHub for the newest release and downloads it on Android.
+  On iOS it opens the release page.
 - **Offline (Android and iOS)**: the phone app plays without internet. Progress and
   finished puzzles are kept on the phone and sent to the server when it is back
   online. Internet is needed to save scores permanently. Players can download picture
@@ -77,6 +86,10 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 | GET | `/api/puzzles/history` | last 50 completed puzzles |
 | POST | `/api/sync` | upload puzzles finished offline (`{completions: [...]}`), each counted once |
 | GET | `/api/images/sample?count=N` | random picture references for offline download (max 50) |
+| POST | `/api/auth/signup` | create an account (email, password, name); this device's guest progress moves into it |
+| POST | `/api/auth/login` | log in with email and password; guest progress on this device is merged in |
+| GET | `/api/auth/me` | the logged-in account and its stats (needs `Authorization: Bearer <token>`) |
+| GET | `/api/account/export` | backup of every finished puzzle, in the same format `/api/sync` accepts |
 
 ## Notes
 
@@ -84,3 +97,9 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
   launch so progress follows players across devices.
 - Each image comes with its own licence and source. Check `Images.csv` in the
   image repo before any commercial use, and consider showing attribution in the app.
+
+## Environment variables (API)
+
+- `MONGODB_URI`: MongoDB connection string.
+- `JWT_SECRET`: secret used to sign logins. **Set this on Render** (a long random string). Without it, everyone is logged out whenever the server restarts. Their data is safe.
+- `JWT_TTL`: how long a login lasts (default `30d`).

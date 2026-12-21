@@ -10,6 +10,8 @@ const playersRouter = require('./routes/players');
 const puzzlesRouter = require('./routes/puzzles');
 const syncRouter = require('./routes/sync');
 const imagesRouter = require('./routes/images');
+const authRouter = require('./routes/auth');
+const accountRouter = require('./routes/account');
 
 const app = express();
 app.use(cors());
@@ -23,6 +25,8 @@ app.use('/api/me', playersRouter);
 app.use('/api/puzzles', puzzlesRouter);
 app.use('/api/sync', syncRouter);
 app.use('/api/images', imagesRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/account', accountRouter);
 
 // Website: serve the Flutter web build from the same origin if it exists.
 const webDir = path.resolve(__dirname, '..', config.webDir);
@@ -37,6 +41,10 @@ app.use((err, req, res, next) => {
   console.error(err);
   res.status(err.status || 500).json({ error: err.message || 'Server error' });
 });
+
+if (!config.jwtSecretIsSet) {
+  console.warn('JWT_SECRET is not set. Logins will reset on every restart. Set JWT_SECRET in your hosting settings.');
+}
 
 connectDb()
   .then(() => {

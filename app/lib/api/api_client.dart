@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/models.dart';
+import '../session.dart';
 
 class ApiException implements Exception {
   ApiException(this.status, this.message);
@@ -15,14 +16,17 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  ApiClient(this.playerId);
+  ApiClient();
 
-  final String playerId;
-
-  Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'X-Player-Id': playerId,
-      };
+  Map<String, String> get _headers {
+    final session = Session.current;
+    final token = session.token;
+    return {
+      'Content-Type': 'application/json',
+      'X-Player-Id': session.guestId,
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+  }
 
   Future<dynamic> _send(
     String method,
@@ -31,6 +35,7 @@ class ApiClient {
     Duration timeout = const Duration(seconds: 30),
   }) async {
     final uri = Uri.parse('${AppConfig.apiBase}/api$path');
+    final sentWithToken = Session.current.token != null;
     final req = http.Request(method, uri)..headers.addAll(_headers);
     if (body != null) req.body = jsonEncode(body);
 
@@ -38,6 +43,10 @@ class ApiClient {
     final res = await http.Response.fromStream(streamed);
     final data = res.body.isEmpty ? null : jsonDecode(res.body);
 
+    if (res.statusCode == 401 && sentWithToken) {
+      await Session.current.markExpired();
+      throw ApiException(401, 'Your session has expired. Please log in again.');
+    }
     if (res.statusCode >= 400) {
       final msg = (data is Map && data['error'] != null)
           ? data['error'] as String
@@ -85,16 +94,16 @@ class ApiClient {
     return CompletionResult.fromJson(j as Map<String, dynamic>);
   }
 
-  /// Uploads puzzles finished offline. Returns the player's updated stats.
+  /// Uploads finished puzzles. Each one is counted once, however often it is sent.
   /// An empty list just refreshes the stats.
-  Future<Player> syncCompletions(List<PendingCompletion> items) async {
+  Future<SyncResult> syncCompletions(List<PendingCompletion> items) async {
     final j = await _send(
       'POST',
       '/sync',
       body: {'completions': items.map((e) => e.toJson()).toList()},
       timeout: const Duration(seconds: 90), // the free server can take a while to wake
-    );
-    return Player.fromJson((j as Map<String, dynamic>)['player'] as Map<String, dynamic>);
+    ) as Map<String, dynamic>;
+    return SyncResult.fromJson(j);
   }
 
   /// Random picture references to download for offline play.
@@ -102,5 +111,39 @@ class ApiClient {
     final j = await _send('GET', '/images/sample?count=$count');
     final list = (j as Map<String, dynamic>)['images'] as List;
     return list.map((e) => ImageRef.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<AuthResult> signup({required String email, required String password, String name = ''}) async {
+    final j = await _send('POST', '/auth/signup', body: {
+      'email': email,
+      'password': password,
+      'name': name,
+      'playerId': Session.current.guestId,
+    });
+    return AuthResult.fromJson(j as Map<String, dynamic>);
+  }
+
+  Future<AuthResult> login({required String email, required String password}) async {
+    final j = await _send('POST', '/auth/login', body: {
+      'email': email,
+      'password': password,
+      'playerId': Session.current.guestId,
+    });
+    return AuthResult.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The logged-in account and its stats.
+  Future<(AccountInfo, Player)> accountMe() async {
+    final j = await _send('GET', '/auth/me') as Map<String, dynamic>;
+    return (
+      AccountInfo.fromJson(j['user'] as Map<String, dynamic>),
+      Player.fromJson(j['player'] as Map<String, dynamic>),
+    );
+  }
+
+  /// The whole backup, as a JSON map.
+  Future<Map<String, dynamic>> exportBackup() async {
+    final j = await _send('GET', '/account/export', timeout: const Duration(seconds: 60));
+    return j as Map<String, dynamic>;
   }
 }

@@ -7,8 +7,15 @@ const playerSchema = new mongoose.Schema(
     xp: { type: Number, default: 0 },
     puzzlesSolved: { type: Number, default: 0 },
     totalMoves: { type: Number, default: 0 },
+    // Set for logged-in accounts. Each account has exactly one player record.
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true }
+);
+
+playerSchema.index(
+  { user: 1 },
+  { unique: true, partialFilterExpression: { user: { $type: 'objectId' } } }
 );
 
 module.exports = mongoose.model('Player', playerSchema);

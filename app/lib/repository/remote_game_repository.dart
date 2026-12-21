@@ -62,6 +62,12 @@ class RemoteGameRepository extends GameRepository {
   Future<CompletionResult> complete(Puzzle p) => _api.complete(p.id, p);
 
   @override
+  Future<void> resetStatsForLogout() async {
+    _player = null;
+    notifyListeners();
+  }
+
+  @override
   Future<int> downloadForOffline(int count, {void Function(int done, int total)? onProgress}) async {
     return 0; // Not offered on the website.
   }

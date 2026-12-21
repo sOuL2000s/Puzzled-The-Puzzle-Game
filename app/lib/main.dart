@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+
 import 'screens/splash_screen.dart';
+import 'session.dart';
 import 'theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Session.load();
   runApp(const PuzzledApp());
 }
 
@@ -16,6 +20,7 @@ class PuzzledApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      themeMode: ThemeMode.system,
       home: const SplashScreen(),
     );
   }

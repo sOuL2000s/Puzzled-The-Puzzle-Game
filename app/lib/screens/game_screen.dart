@@ -7,7 +7,16 @@ import 'package:flutter/material.dart';
 import '../game_rules.dart';
 import '../models/models.dart';
 import '../repository/game_repository.dart';
+import '../theme.dart';
+import '../widgets/brand.dart';
 import '../widgets/puzzle_board.dart';
+
+const _winLines = [
+  'The tiles bow to you.',
+  'Clean, crisp, corner-perfect.',
+  'Puzzle? More like puzzle-over.',
+  'Your future self says thanks.',
+];
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.repo, this.startFresh = false});
@@ -45,7 +54,7 @@ class _GameScreenState extends State<GameScreen> {
     _ticker?.cancel();
     final p = _puzzle;
     if (p != null && !_finished) {
-      // Keep progress when the player leaves.
+      // Keep progress when the player leaves the board.
       widget.repo.saveProgress(p.copyWith(elapsedMs: _elapsed)).catchError((_) {});
     }
     super.dispose();
@@ -169,29 +178,61 @@ class _GameScreenState extends State<GameScreen> {
     } else {
       saveNote = 'Saved on this phone. Connect to the internet to save this score permanently.';
     }
+    final levelUp = r.levelsGained > 0;
+    final quip = _winLines[r.player.puzzlesSolved % _winLines.length];
+    final theme = Theme.of(context);
 
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: Text(r.levelsGained > 0 ? 'Level up!' : 'Puzzle solved!'),
+      builder: (dialogContext) => AlertDialog(
+        icon: Text(levelUp ? '🆙' : '🎉', style: const TextStyle(fontSize: 48)),
+        title: Text(
+          levelUp ? 'Level up! Level ${r.player.level}' : 'Puzzle solved!',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Text(quip, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: 16),
             Text(
-              '+${r.xpAwarded} XP\n'
-              'Level ${r.player.level} (${r.player.xp} / ${r.player.nextLevelXp} XP)',
+              '+${r.xpAwarded} XP',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, color: kViolet),
+            ),
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+              minHeight: 10,
+              value: r.player.nextLevelXp == 0 ? 0.0 : r.player.xp / r.player.nextLevelXp,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${r.player.xp} / ${r.player.nextLevelXp} XP to level ${r.player.level + 1}',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
             ),
             if (saveNote != null) ...[
-              const SizedBox(height: 12),
-              Text(saveNote, style: Theme.of(ctx).textTheme.bodySmall),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: (r.online ? kMint : kSun).withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(saveNote, style: theme.textTheme.bodySmall),
+              ),
             ],
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Home')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Next puzzle')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Home')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Next puzzle'),
+          ),
         ],
       ),
     );
@@ -202,12 +243,13 @@ class _GameScreenState extends State<GameScreen> {
     if (bytes == null) return;
     showDialog<void>(
       context: context,
-      builder: (ctx) => Dialog(
+      builder: (dialogContext) => Dialog(
+        clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(child: Image.memory(bytes, fit: BoxFit.contain)),
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
           ],
         ),
       ),
@@ -220,79 +262,122 @@ class _GameScreenState extends State<GameScreen> {
     return '${m.toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
+  Widget _chip(IconData icon, String text) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: theme.colorScheme.primary),
+          const SizedBox(width: 6),
+          Text(text, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ],
+      ),
+    );
+  }
+
   Widget _errorView(ThemeData theme) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              _errorIsOffline ? Icons.wifi_off : Icons.error_outline,
-              size: 56,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(height: 16),
-            Text(_error!, textAlign: TextAlign.center),
-            const SizedBox(height: 20),
-            FilledButton(onPressed: () => _load(fresh: false), child: const Text('Retry')),
-            const SizedBox(height: 8),
-            OutlinedButton(onPressed: () => _load(fresh: true), child: const Text('Get a new puzzle')),
-          ],
+        child: SoftCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                _errorIsOffline ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
+                size: 56,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(height: 16),
+              Text(_error!, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+              const SizedBox(height: 20),
+              FilledButton(onPressed: () => _load(fresh: false), child: const Text('Retry')),
+              const SizedBox(height: 8),
+              OutlinedButton(onPressed: () => _load(fresh: true), child: const Text('Get a new puzzle')),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _boardView(Puzzle p, ui.Image image) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Moves: ${p.moves}'),
-              Text(_formatTime(_elapsed)),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: PuzzleBoard(
-                image: image,
-                gridSize: p.gridSize,
-                tiles: p.tiles,
-                onSwap: _swap,
-              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 700;
+        final board = AspectRatio(
+          aspectRatio: 1,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: PuzzleBoard(
+              image: image,
+              gridSize: p.gridSize,
+              tiles: p.tiles,
+              onSwap: _swap,
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
+        );
+        final boardCard = SoftCard(padding: const EdgeInsets.all(12), child: board);
+        final controls = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                _chip(Icons.touch_app_rounded, '${p.moves} moves'),
+                _chip(Icons.timer_rounded, _formatTime(_elapsed)),
+                _chip(Icons.grid_on_rounded, '${p.gridSize} × ${p.gridSize}'),
+              ],
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: () => _load(fresh: true),
+              icon: const Icon(Icons.skip_next_rounded),
+              label: const Text('Skip this picture'),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              onPressed: _showReference,
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('Peek at the picture'),
+            ),
+          ],
+        );
+
+        if (wide) {
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(flex: 3, child: boardCard),
+                const SizedBox(width: 28),
+                SizedBox(width: 260, child: controls),
+              ],
+            ),
+          );
+        }
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Column(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _load(fresh: true),
-                  icon: const Icon(Icons.skip_next),
-                  label: const Text('Skip'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _showReference,
-                  icon: const Icon(Icons.image_outlined),
-                  label: const Text('Reference'),
-                ),
-              ),
+              boardCard,
+              const SizedBox(height: 16),
+              controls,
             ],
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -319,12 +404,22 @@ class _GameScreenState extends State<GameScreen> {
             Center(
               child: Padding(
                 padding: const EdgeInsets.only(right: 16),
-                child: Text('Lv ${p.level} · ${p.gridSize}x${p.gridSize}'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [kViolet, kCoral]),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Lv ${p.level}',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                  ),
+                ),
               ),
             ),
         ],
       ),
-      body: body,
+      body: BrandBackground(child: SafeArea(child: body)),
     );
   }
 }

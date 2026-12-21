@@ -123,6 +123,8 @@ jobs:
 
       - run: flutter create --platforms=web --org com.puzzled --project-name puzzled .
       - run: flutter pub get
+      - name: Generate app icons
+        run: dart run flutter_launcher_icons
       - name: Build website
         run: flutter build web --release --dart-define=API_BASE=${{ vars.API_BASE }}
 
@@ -181,6 +183,9 @@ jobs:
 
       - run: flutter pub get
 
+      - name: Generate app icons
+        run: dart run flutter_launcher_icons
+
       - name: Build APK
         run: >
           flutter build apk --release
@@ -226,6 +231,9 @@ jobs:
 
       - run: flutter create --platforms=ios --org com.puzzled --project-name puzzled .
       - run: flutter pub get
+
+      - name: Generate app icons
+        run: dart run flutter_launcher_icons
 
       - name: Build iOS app (no code signing)
         run: >
