@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -245,10 +246,15 @@ class _GameScreenState extends State<GameScreen> {
       context: context,
       builder: (dialogContext) => Dialog(
         clipBehavior: Clip.antiAlias,
+        insetPadding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(child: Image.memory(bytes, fit: BoxFit.contain)),
+            Flexible(
+              child: InteractiveViewer(
+                child: Image.memory(bytes, fit: BoxFit.contain),
+              ),
+            ),
             TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
           ],
         ),
@@ -308,14 +314,62 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  /// Soft violet glow behind the board so it stands out from the background.
+  Widget _glow(Widget child) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+            color: kViolet.withValues(alpha: 0.22),
+            blurRadius: 42,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
   Widget _boardView(Puzzle p, ui.Image image) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 700;
-        final board = AspectRatio(
-          aspectRatio: 1,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
+    Widget controls({required bool compact}) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            alignment: compact ? WrapAlignment.center : WrapAlignment.start,
+            children: [
+              _chip(Icons.touch_app_rounded, '${p.moves} moves'),
+              _chip(Icons.timer_rounded, _formatTime(_elapsed)),
+              _chip(Icons.grid_on_rounded, '${p.gridSize} × ${p.gridSize}'),
+            ],
+          ),
+          const SizedBox(height: 18),
+          FilledButton.tonalIcon(
+            onPressed: _showReference,
+            icon: const Icon(Icons.image_outlined),
+            label: const Text('Peek at the picture'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => _load(fresh: true),
+            icon: const Icon(Icons.skip_next_rounded),
+            label: const Text('Skip this picture'),
+          ),
+        ],
+      );
+    }
+
+    Widget board(double side) {
+      return SizedBox(
+        width: side,
+        height: side,
+        child: _glow(
+          SoftCard(
+            padding: const EdgeInsets.all(12),
             child: PuzzleBoard(
               image: image,
               gridSize: p.gridSize,
@@ -323,57 +377,60 @@ class _GameScreenState extends State<GameScreen> {
               onSwap: _swap,
             ),
           ),
-        );
-        final boardCard = SoftCard(padding: const EdgeInsets.all(12), child: board);
-        final controls = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.center,
-              children: [
-                _chip(Icons.touch_app_rounded, '${p.moves} moves'),
-                _chip(Icons.timer_rounded, _formatTime(_elapsed)),
-                _chip(Icons.grid_on_rounded, '${p.gridSize} × ${p.gridSize}'),
-              ],
-            ),
-            const SizedBox(height: 18),
-            OutlinedButton.icon(
-              onPressed: () => _load(fresh: true),
-              icon: const Icon(Icons.skip_next_rounded),
-              label: const Text('Skip this picture'),
-            ),
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              onPressed: _showReference,
-              icon: const Icon(Icons.image_outlined),
-              label: const Text('Peek at the picture'),
-            ),
-          ],
-        );
+        ),
+      );
+    }
 
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 640 && constraints.maxHeight >= 360;
         if (wide) {
+          // Side by side. The board is the largest square that fits both
+          // width and height, so it is never cut off.
           return Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(flex: 3, child: boardCard),
-                const SizedBox(width: 28),
-                SizedBox(width: 260, child: controls),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final side = math.min(box.maxWidth, box.maxHeight);
+                      return Center(child: board(side));
+                    },
+                  ),
+                ),
+                const SizedBox(width: 24),
+                SizedBox(
+                  width: 240,
+                  child: SingleChildScrollView(child: controls(compact: false)),
+                ),
               ],
             ),
           );
         }
+
+        // Narrow screens: the board is full width and the controls sit below it.
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           child: Column(
             children: [
-              boardCard,
-              const SizedBox(height: 16),
-              controls,
+              _glow(
+                SoftCard(
+                  padding: const EdgeInsets.all(10),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: PuzzleBoard(
+                      image: image,
+                      gridSize: p.gridSize,
+                      tiles: p.tiles,
+                      onSwap: _swap,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              controls(compact: true),
             ],
           ),
         );
@@ -396,7 +453,7 @@ class _GameScreenState extends State<GameScreen> {
       body = _boardView(p, image);
     }
 
-    return Scaffold(
+    return BrandScaffold(
       appBar: AppBar(
         title: const Text('Puzzled'),
         actions: [
@@ -419,7 +476,7 @@ class _GameScreenState extends State<GameScreen> {
             ),
         ],
       ),
-      body: BrandBackground(child: SafeArea(child: body)),
+      body: SafeArea(child: body),
     );
   }
 }

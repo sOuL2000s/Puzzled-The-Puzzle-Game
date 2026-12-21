@@ -153,7 +153,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final loggedIn = session.isLoggedIn;
     final initial = loggedIn ? session.displayName.substring(0, 1).toUpperCase() : '?';
 
-    return Scaffold(
+    return BrandScaffold(
       appBar: AppBar(title: const Text('Your account')),
       body: BrandBackground(
         child: SafeArea(

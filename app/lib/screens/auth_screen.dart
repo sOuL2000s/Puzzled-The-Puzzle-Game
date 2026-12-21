@@ -100,7 +100,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final signup = _mode == _Mode.signup;
 
-    return Scaffold(
+    return BrandScaffold(
       appBar: AppBar(title: Text(signup ? 'Create account' : 'Welcome back')),
       body: BrandBackground(
         child: SafeArea(

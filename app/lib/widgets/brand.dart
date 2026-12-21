@@ -186,3 +186,23 @@ class _WittyLineState extends State<WittyLine> {
     );
   }
 }
+
+/// A Scaffold drawn on top of [BrandBackground], so the AppBar shows the brand
+/// gradient instead of a white strip.
+class BrandScaffold extends StatelessWidget {
+  const BrandScaffold({super.key, this.appBar, required this.body});
+
+  final PreferredSizeWidget? appBar;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) {
+    return BrandBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: appBar,
+        body: body,
+      ),
+    );
+  }
+}

@@ -515,7 +515,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           icon: const Icon(Icons.system_update_alt_rounded),
         ),
         const SizedBox(width: 4),
-        ActionChip(
+        Flexible(
+          child: ActionChip(
           avatar: CircleAvatar(
             backgroundColor: theme.colorScheme.primaryContainer,
             child: initial == null
@@ -525,8 +526,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     style: TextStyle(fontWeight: FontWeight.w800, color: theme.colorScheme.onPrimaryContainer),
                   ),
           ),
-          label: Text(initial == null ? 'Log in' : Session.current.displayName),
+          label: Text(
+            initial == null ? 'Log in' : Session.current.displayName,
+            overflow: TextOverflow.ellipsis,
+          ),
           onPressed: _openAccount,
+        ),
         ),
       ],
     );
