@@ -1,0 +1,8 @@
+# Used by the iOS build job only (that job creates ios/ and nothing else).
+flutter_launcher_icons:
+  android: false
+  ios: true
+  remove_alpha_ios: true
+  web:
+    generate: false
+  image_path: "assets/icon/app_icon.png"
