@@ -1,7 +1,7 @@
 name: puzzled
 description: Puzzled - solve ever-changing puzzles built from internet images.
 publish_to: 'none'
-version: 1.2.3+1
+version: 1.4.0+18
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
