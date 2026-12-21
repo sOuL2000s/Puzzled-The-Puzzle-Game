@@ -479,6 +479,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1080),
                 child: Column(
+                  // Stretch so the top bar and the content share the same full width.
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _topBar(theme, initial),
                     const SizedBox(height: 20),
