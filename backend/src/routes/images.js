@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const { loadCatalog } = require('../services/github');
+const { attributionFor } = require('../services/attribution');
 
 const MAX_SAMPLE = 50;
 
@@ -20,7 +21,16 @@ router.get('/sample', async (req, res, next) => {
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
 
-    const images = pool.slice(0, take).map(({ id, path, url }) => ({ id, path, url }));
+    const picked = pool.slice(0, take);
+    // Credits come along, so a puzzle saved on a phone can show where its picture is from offline.
+    const images = await Promise.all(
+      picked.map(async ({ id, path, url }) => ({
+        id,
+        path,
+        url,
+        attribution: await attributionFor(path),
+      }))
+    );
     res.json({ images, total: items.length });
   } catch (err) {
     next(err);

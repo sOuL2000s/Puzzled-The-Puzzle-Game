@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../game_rules.dart';
 import '../models/models.dart';
@@ -20,10 +21,13 @@ const _winLines = [
 ];
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.repo, this.startFresh = false});
+  const GameScreen({super.key, required this.repo, this.startFresh = false, this.daily = false});
 
   final GameRepository repo;
   final bool startFresh;
+
+  /// Today's challenge: one puzzle a day, needs internet, and the streak is kept.
+  final bool daily;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -88,8 +92,13 @@ class _GameScreenState extends State<GameScreen> {
       _finished = false;
     });
     try {
-      Puzzle? p = fresh ? null : await widget.repo.resumePuzzle();
-      p ??= await widget.repo.newPuzzle();
+      final Puzzle p;
+      if (widget.daily) {
+        p = await widget.repo.dailyPuzzle();
+      } else {
+        final resumed = fresh ? null : await widget.repo.resumePuzzle();
+        p = resumed ?? await widget.repo.newPuzzle();
+      }
       final bytes = await widget.repo.imageBytes(p);
       final image = await _decode(bytes);
       if (!mounted) return;
@@ -149,34 +158,40 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
-  /// Asks before spending points, then shows the suggested move on the board.
-  Future<void> _useHint() async {
+  /// Asks before spending points, then marks the suggested tile (and, at level 2, where it goes).
+  Future<void> _useHint(int level) async {
     final p = _puzzle;
     if (p == null || _finished) return;
+    final cost = hintCost(level);
 
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         icon: const Text('💡', style: TextStyle(fontSize: 40)),
-        title: const Text('Use a hint?', textAlign: TextAlign.center),
+        title: Text(level == 1 ? 'Nudge?' : 'Show the move?', textAlign: TextAlign.center),
         content: Text(
-          'It costs $kHintCost points. The board will mark one tile that is out of place, '
-          'and the spot it belongs in. You still make the move.',
+          level == 1
+              ? 'It costs $cost points. One tile that is out of place will be marked. '
+                  'You still work out where it goes.'
+              : 'It costs $cost points. One tile that is out of place will be marked, '
+                  'along with the spot it belongs in.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Show me')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Yes, hint')),
         ],
       ),
     );
     if (yes != true || !mounted) return;
 
     try {
-      final result = await widget.repo.hint(p.copyWith(elapsedMs: _elapsed));
+      final result = await widget.repo.hint(p.copyWith(elapsedMs: _elapsed), level);
       if (!mounted) return;
       final current = _puzzle;
       setState(() {
-        if (current != null) _puzzle = current.copyWith(hintsUsed: result.hintsUsed);
+        if (current != null) {
+          _puzzle = current.copyWith(hintsUsed: result.hintsUsed, hintPoints: result.hintPoints);
+        }
         // Only mark the board if the player has not moved since asking.
         if (identical(current, p)) {
           _hintFrom = result.fromSlot;
@@ -184,7 +199,7 @@ class _GameScreenState extends State<GameScreen> {
         }
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hint used: −$kHintCost points. Score ${result.score}.')),
+        SnackBar(content: Text('Hint used: −${result.cost} points. Score ${result.score}.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -200,7 +215,7 @@ class _GameScreenState extends State<GameScreen> {
     try {
       final result = await widget.repo.complete(p);
       if (!mounted) return;
-      final next = await _showWin(result, p.hintsUsed);
+      final next = await _showWin(result, p);
       if (!mounted) return;
       if (next == true) {
         _load(fresh: true);
@@ -219,7 +234,48 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
-  Future<bool?> _showWin(CompletionResult r, int hintsUsed) {
+  /// One line of the score breakdown: a label and the points, with a sign.
+  Widget _breakdownRow(ThemeData theme, String label, int points, {bool bold = false}) {
+    final style = (bold ? theme.textTheme.titleSmall : theme.textTheme.bodyMedium)?.copyWith(
+      fontWeight: bold ? FontWeight.w900 : FontWeight.w600,
+    );
+    final sign = points > 0 ? '+' : (points < 0 ? '−' : '');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          Text('$sign${points.abs()}', style: style),
+        ],
+      ),
+    );
+  }
+
+  Widget _credit(ThemeData theme, Attribution a) {
+    final url = a.sourceUrl;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          a.title.isEmpty ? 'Photo' : 'Photo: ${a.title}',
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        if (url != null)
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 32),
+              alignment: Alignment.centerLeft,
+            ),
+            onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: Text(a.source.isEmpty ? 'View the source' : 'View on ${a.source}'),
+          ),
+      ],
+    );
+  }
+
+  Future<bool?> _showWin(CompletionResult r, Puzzle p) {
     final String? saveNote;
     if (!r.pendingSync) {
       saveNote = null;
@@ -231,6 +287,10 @@ class _GameScreenState extends State<GameScreen> {
     final levelUp = r.levelsGained > 0;
     final quip = _winLines[r.player.puzzlesSolved % _winLines.length];
     final theme = Theme.of(context);
+    // The breakdown: the base reward for the board size, the speed bonus, then the hint costs.
+    final base = p.gridSize * p.gridSize * 10;
+    final speed = r.xpAwarded - base;
+    final net = r.xpAwarded - p.hintPoints;
 
     return showDialog<bool>(
       context: context,
@@ -264,14 +324,12 @@ class _GameScreenState extends State<GameScreen> {
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
-            if (hintsUsed > 0) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Hints used: $hintsUsed (−${hintsUsed * kHintCost} points)',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
+            const SizedBox(height: 14),
+            _breakdownRow(theme, 'Solved', base),
+            _breakdownRow(theme, 'Speed bonus', speed),
+            if (p.hintsUsed > 0) _breakdownRow(theme, 'Hints (${p.hintsUsed})', -p.hintPoints),
+            const Divider(height: 18),
+            _breakdownRow(theme, 'Score change', net, bold: true),
             if (saveNote != null) ...[
               const SizedBox(height: 14),
               Container(
@@ -287,10 +345,11 @@ class _GameScreenState extends State<GameScreen> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Home')),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Next puzzle'),
-          ),
+          if (!p.isDaily)
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Next puzzle'),
+            ),
         ],
       ),
     );
@@ -362,8 +421,10 @@ class _GameScreenState extends State<GameScreen> {
               Text(_error!, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
               const SizedBox(height: 20),
               FilledButton(onPressed: () => _load(fresh: false), child: const Text('Retry')),
-              const SizedBox(height: 8),
-              OutlinedButton(onPressed: () => _load(fresh: true), child: const Text('Get a new puzzle')),
+              if (!widget.daily) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(onPressed: () => _load(fresh: true), child: const Text('Get a new puzzle')),
+              ],
             ],
           ),
         ),
@@ -413,16 +474,28 @@ class _GameScreenState extends State<GameScreen> {
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: _useHint,
+            onPressed: () => _useHint(1),
             icon: const Icon(Icons.lightbulb_outline_rounded),
-            label: Text('Hint (−$kHintCost points)'),
+            label: Text('Nudge (−${hintCost(1)} points)'),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: () => _load(fresh: true),
-            icon: const Icon(Icons.skip_next_rounded),
-            label: const Text('Skip this picture'),
+            onPressed: () => _useHint(2),
+            icon: const Icon(Icons.tips_and_updates_rounded),
+            label: Text('Show the move (−${hintCost(2)} points)'),
           ),
+          if (!widget.daily) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => _load(fresh: true),
+              icon: const Icon(Icons.skip_next_rounded),
+              label: const Text('Skip this picture'),
+            ),
+          ],
+          if (p.attribution != null) ...[
+            const SizedBox(height: 18),
+            _credit(Theme.of(context), p.attribution!),
+          ],
         ],
       );
     }
@@ -523,7 +596,7 @@ class _GameScreenState extends State<GameScreen> {
 
     return BrandScaffold(
       appBar: AppBar(
-        title: const Text('Puzzled'),
+        title: Text(widget.daily ? "Today's challenge" : 'Puzzled'),
         actions: [
           if (p != null)
             Center(

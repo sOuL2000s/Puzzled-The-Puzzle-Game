@@ -75,9 +75,15 @@ abstract class GameRepository extends ChangeNotifier {
   /// Records a solved puzzle and returns the reward.
   Future<CompletionResult> complete(Puzzle p);
 
-  /// Uses a hint on [p]. Takes away the hint cost and returns the move to show.
+  /// Uses a hint on [p] at [level] (1 or 2). Takes away the hint cost and returns the move to show.
   /// Throws [GameException] when it cannot.
-  Future<HintResult> hint(Puzzle p);
+  Future<HintResult> hint(Puzzle p, int level);
+
+  /// Today's daily challenge status and streak. Needs internet.
+  Future<DailyStatus> dailyStatus();
+
+  /// Starts or resumes today's daily challenge. Needs internet.
+  Future<Puzzle> dailyPuzzle();
 
   /// True while hint costs on this phone have not reached the server yet.
   bool get hasUnsyncedHints => false;

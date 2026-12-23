@@ -4,7 +4,7 @@ const Player = require('../models/Player');
 const User = require('../models/User');
 const Puzzle = require('../models/Puzzle');
 const ScoreEvent = require('../models/ScoreEvent');
-const { HINT_COST } = require('./puzzle');
+const { hintCost } = require('./puzzle');
 
 const PERIODS = ['week', 'month', 'all'];
 const LIST_SIZE = 50;
@@ -32,31 +32,37 @@ async function recordPuzzleScore(player, puzzle, points, when) {
   return true;
 }
 
-// Takes away the cost of `count` hints used on a server puzzle. The caller saves the player.
-async function recordServerHint(player, puzzle, count = 1, when) {
+// Takes away the cost of one hint used on a server puzzle. Returns the points spent.
+// The caller saves the player and the puzzle.
+async function recordServerHint(player, puzzle, level, when) {
+  const points = hintCost(level);
   await ScoreEvent.create({
     player: player._id,
     puzzle: puzzle._id,
     reason: 'hint',
-    hints: count,
-    delta: -HINT_COST * count,
+    hints: 1,
+    points,
+    delta: -points,
     createdAt: when || new Date(),
   });
-  player.score = (player.score || 0) - HINT_COST * count;
+  player.score = (player.score || 0) - points;
+  return points;
 }
 
-// Sets a phone puzzle's hint total. Sending the same total again changes nothing; a bigger
-// total replaces the old row. Returns 'applied' or 'duplicate'. The caller saves the player.
-async function recordPhoneHints(player, clientId, count, when) {
+// Sets a phone puzzle's hint total. `points` is the running total spent on that puzzle, so it only
+// ever goes up: a repeated or older report changes nothing. Returns 'applied' or 'duplicate'.
+// The caller saves the player.
+async function recordPhoneHints(player, clientId, hints, points, when) {
   const at = when && when.getTime() <= Date.now() ? when : new Date();
   const existing = await ScoreEvent.findOne({ player: player._id, clientId, reason: 'hint' });
-  if (existing && existing.hints >= count) return 'duplicate';
+  if (existing && existing.points >= points) return 'duplicate';
 
-  const delta = -HINT_COST * count;
+  const delta = -points;
   if (existing) {
     player.score = (player.score || 0) + (delta - existing.delta);
     existing.delta = delta;
-    existing.hints = count;
+    existing.points = points;
+    existing.hints = hints;
     existing.createdAt = at;
     await existing.save();
   } else {
@@ -64,7 +70,8 @@ async function recordPhoneHints(player, clientId, count, when) {
       player: player._id,
       clientId,
       reason: 'hint',
-      hints: count,
+      hints,
+      points,
       delta,
       createdAt: at,
     });

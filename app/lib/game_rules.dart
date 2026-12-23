@@ -31,8 +31,11 @@ List<int> shuffledTiles(int gridSize, math.Random rng) {
   return tiles;
 }
 
-/// Points taken away each time a hint is used. Keep in step with HINT_COST in backend/src/services/puzzle.js.
-const int kHintCost = 20;
+/// Points taken away for each hint. Level 1 marks the tile to move; level 2 also shows where it goes.
+/// Keep in step with HINT_COSTS in backend/src/services/puzzle.js.
+const Map<int, int> kHintCosts = {1: 10, 2: 20};
+
+int hintCost(int level) => kHintCosts[level] ?? 0;
 
 /// One move that puts a tile in its place: the tile at [fromSlot] goes to [toSlot].
 class HintMove {

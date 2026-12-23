@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
+import '../models/models.dart';
 import '../repository/game_repository.dart';
 import '../session.dart';
 import '../theme.dart';
@@ -33,6 +34,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _introKey = 'seen_offline_intro_v1';
 
   String? _error;
+  DailyStatus? _daily;
+  String? _dailyError;
   bool _downloading = false;
   int _dlDone = 0;
   int _dlTotal = 0;
@@ -59,7 +62,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _loadDaily() async {
+    try {
+      final status = await widget.repo.dailyStatus();
+      if (mounted) setState(() { _daily = status; _dailyError = null; });
+    } catch (e) {
+      if (mounted) setState(() => _dailyError = friendlyError(e));
+    }
+  }
+
   Future<void> _refresh() async {
+    _loadDaily();
     try {
       await widget.repo.refresh();
       if (mounted) setState(() => _error = null);
@@ -93,6 +106,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         actions: [
           FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("Let's go!")),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _playDaily() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => GameScreen(repo: widget.repo, daily: true)),
+    );
+    if (!mounted) return;
+    _refresh();
+  }
+
+  /// Today's challenge: one picture for everyone, and a streak for finishing it.
+  Widget _dailyCard(ThemeData theme) {
+    final d = _daily;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final String detail;
+    final String buttonText;
+    final VoidCallback? onPressed;
+    if (d == null) {
+      detail = _dailyError ?? 'Loading…';
+      final failed = _dailyError != null;
+      buttonText = failed ? 'Try again' : "Today's challenge";
+      onPressed = failed ? _loadDaily : null;
+    } else {
+      detail = d.streak > 0
+          ? '🔥 ${d.streak}-day streak · best ${d.bestStreak}'
+          : 'Finish it today to start a streak · best ${d.bestStreak}';
+      final done = d.status == 'completed';
+      final inProgress = d.status == 'in_progress';
+      buttonText = done
+          ? 'Done for today. See you tomorrow!'
+          : inProgress
+              ? "Continue today's challenge"
+              : "Play today's challenge";
+      onPressed = done ? null : _playDaily;
+    }
+
+    return SoftCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.wb_sunny_rounded, color: theme.colorScheme.tertiary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  "Today's challenge",
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'One picture for everyone, every day. Finish it to keep your streak going.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 6),
+          Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+          const SizedBox(height: 12),
+          FilledButton.tonal(onPressed: onPressed, child: Text(buttonText)),
         ],
       ),
     );
@@ -292,6 +370,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 14),
         ],
         if (banner != null) ...[banner, const SizedBox(height: 14)],
+        _dailyCard(theme),
+        const SizedBox(height: 14),
         FilledButton.icon(
           onPressed: () => _play(fresh: false),
           icon: const Icon(Icons.play_arrow_rounded, size: 28),

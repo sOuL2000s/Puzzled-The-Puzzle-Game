@@ -55,9 +55,18 @@ puzzled/
 - **Solving**: tap a tile, then tap another to swap them. Any arrangement is solvable.
 - **XP**: `grid² × 10`, plus a speed bonus of up to 120 points for solving within two minutes.
 - **Level up**: each level needs `100 × level` XP. Surplus XP carries over.
-- **Hints**: *Hint* marks one tile that is out of place and the spot it belongs in. You still make the
-  move. Each hint takes **20 points** off your score, and the cost is taken as soon as you use it.
-  Hints are not limited, but the score can go below zero.
+- **Hints**: two levels. *Nudge* (**10 points**) marks one tile that is out of place. *Show the move*
+  (**20 points**) also marks the spot it belongs in. You still make the move. The cost is taken as soon
+  as you use a hint. Hints are not limited, but the score can go below zero.
+- **Score breakdown**: the win screen shows the base reward for the board size, the speed bonus, the
+  hint costs, and the total change to your score.
+- **Daily challenge**: one picture and shuffle for everyone, changing at midnight UTC. Finish it to
+  keep your streak going (the best streak is kept). It needs internet, and only one attempt counts per day.
+- **Credits**: each picture's source is shown under the board and links to the original page. Credits
+  come from `Images.csv` in the image repo.
+- **Fair play**: a speed bonus can not exceed the real time since the puzzle was started. Phone results
+  are checked: no faster than 300 ms per move, and at most 30 results and 3,000 points per account in
+  any 24 hours. These limits make cheating harder but do not stop a determined person with a modified app.
 - **Score and leaderboard**: a solved puzzle adds its XP reward to your score, and each hint takes away
   20 points. Logged-in players can open *Leaderboard* (trophy icon on the home screen, or in Account) to
   see the top 50 by score for **this week**, **this month** or **all time**, plus their own rank. Weeks
@@ -93,10 +102,12 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 | POST | `/api/puzzles` | start a new puzzle (abandons any in-progress one) |
 | PUT | `/api/puzzles/:id/progress` | autosave `{tiles, moves, elapsedMs}` |
 | POST | `/api/puzzles/:id/complete` | submit a solved board, award XP and score, level up |
-| POST | `/api/puzzles/:id/hint` | use a hint on the current board (body: `tiles`, `moves`, `elapsedMs`); returns the move to show and takes 20 points |
+| POST | `/api/puzzles/:id/hint` | use a hint: level 1 takes 10 points and marks the tile, level 2 takes 20 points and also marks the spot. Body: `tiles`, `moves`, `elapsedMs`, `level` |
+| GET | `/api/daily` | today's daily challenge status and streak |
+| POST | `/api/daily/start` | start or carry on with today's daily challenge (one per day; 409 once finished) |
 | GET | `/api/leaderboard?period=week\|month\|all&utcOffset=330` | top 50 account holders by score, plus the caller's own rank (needs an account) |
 | GET | `/api/puzzles/history` | last 50 completed puzzles |
-| POST | `/api/sync` | upload puzzles finished offline and hint totals (`{completions: [...], hints: [{clientId, count, at}]}`), each counted once |
+| POST | `/api/sync` | upload puzzles finished offline and hint totals (`{completions: [...], hints: [{clientId, hints, points}]}`), each counted once. Points are dated when received |
 | GET | `/api/images/sample?count=N` | random picture references for offline download (max 50) |
 | POST | `/api/auth/signup` | create an account (email, password, name); this device's guest progress moves into it |
 | POST | `/api/auth/login` | log in with email and password; guest progress on this device is merged in |
@@ -118,5 +129,5 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 
 ## Running the API tests
 
-`npm test` (in `backend/`) checks the hint and leaderboard rules. Those rules are also
+`npm test` (in `backend/`) checks the hint, leaderboard, daily challenge and credit rules. Those rules are also
 mirrored on the phone in `app/lib/game_rules.dart`; keep `HINT_COST` and `kHintCost` equal.

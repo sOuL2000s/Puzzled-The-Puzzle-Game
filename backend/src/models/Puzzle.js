@@ -14,6 +14,11 @@ const puzzleSchema = new mongoose.Schema(
     tiles: { type: [Number], required: true },
     moves: { type: Number, default: 0 },
     hintsUsed: { type: Number, default: 0 },
+    hintPoints: { type: Number, default: 0 }, // total points spent on hints for this puzzle
+    // Set for the daily challenge: the UTC date (YYYY-MM-DD). Only one per player per day.
+    dailyDate: { type: String },
+    // Where the picture comes from, shown under the board. Null when unknown.
+    attribution: { type: mongoose.Schema.Types.Mixed, default: null },
     elapsedMs: { type: Number, default: 0 },
     status: {
       type: String,
@@ -32,6 +37,10 @@ const puzzleSchema = new mongoose.Schema(
 
 puzzleSchema.index({ player: 1, status: 1 });
 puzzleSchema.index({ player: 1, imageId: 1 });
+puzzleSchema.index(
+  { player: 1, dailyDate: 1 },
+  { unique: true, partialFilterExpression: { dailyDate: { $type: 'string' } } }
+);
 puzzleSchema.index(
   { player: 1, clientId: 1 },
   { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } }

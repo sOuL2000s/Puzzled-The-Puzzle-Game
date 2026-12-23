@@ -13,6 +13,7 @@ const imagesRouter = require('./routes/images');
 const authRouter = require('./routes/auth');
 const accountRouter = require('./routes/account');
 const leaderboardRouter = require('./routes/leaderboard');
+const dailyRouter = require('./routes/daily');
 const { syncScoreHistory } = require('./services/scoring');
 
 const app = express();
@@ -30,6 +31,7 @@ app.use('/api/images', imagesRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/account', accountRouter);
 app.use('/api/leaderboard', leaderboardRouter);
+app.use('/api/daily', dailyRouter);
 
 // Website: serve the Flutter web build from the same origin if it exists.
 const webDir = path.resolve(__dirname, '..', config.webDir);

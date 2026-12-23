@@ -126,6 +126,13 @@ async function mergeGuestIntoAccount(accountPlayer, guestId) {
   }
   // Points (and hint costs) that the guest earned move with the player.
   await ScoreEvent.updateMany({ player: guest._id }, { $set: { player: accountPlayer._id } });
+  // Keep the daily streak from whichever side was played most recently, and the best of both.
+  const bestDailyStreak = Math.max(accountPlayer.bestDailyStreak || 0, guest.bestDailyStreak || 0);
+  if (guest.lastDailyDate && (!accountPlayer.lastDailyDate || guest.lastDailyDate > accountPlayer.lastDailyDate)) {
+    accountPlayer.dailyStreak = guest.dailyStreak || 0;
+    accountPlayer.lastDailyDate = guest.lastDailyDate;
+  }
+  accountPlayer.bestDailyStreak = bestDailyStreak;
   await Player.deleteOne({ _id: guest._id });
   await recomputeStats(accountPlayer);
   return true;

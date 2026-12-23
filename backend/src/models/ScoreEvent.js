@@ -11,6 +11,7 @@ const scoreEventSchema = new mongoose.Schema({
   // Set for hints reported by a phone. The phone's puzzle id makes re-sending the same hints harmless.
   clientId: { type: String },
   hints: { type: Number, default: 0 }, // how many hints this row covers
+  points: { type: Number, default: 0 }, // hint points this row covers (positive number)
   delta: { type: Number, required: true }, // points added (+) or taken away (-)
   createdAt: { type: Date, default: Date.now },
 });

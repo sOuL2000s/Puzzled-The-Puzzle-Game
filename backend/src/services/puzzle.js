@@ -1,7 +1,15 @@
 // Game rules: grid size per level, shuffling, validation, XP, level-ups, hints and scores.
 
-// Points taken away each time a hint is used. Keep in step with kHintCost in app/lib/game_rules.dart.
-const HINT_COST = 20;
+// Points taken away for each hint. Level 1 only marks the tile to move; level 2 also shows where it goes.
+// Keep in step with kHintCosts in app/lib/game_rules.dart.
+const HINT_COSTS = { 1: 10, 2: 20 };
+
+function hintCost(level) {
+  return HINT_COSTS[level] || 0;
+}
+
+// Anti-cheat limits for results sent from phones. They make faking scores harder, not impossible.
+const MIN_MS_PER_MOVE = 300; // no one swaps tiles faster than this, on average
 
 function gridSizeForLevel(level) {
   return Math.min(3 + Math.floor((level - 1) / 2), 8);
@@ -39,12 +47,12 @@ function shuffledTiles(gridSize) {
 }
 
 // A hint names one tile that is out of place: move the tile at fromSlot onto toSlot to fix it.
-// Returns null when the board is already solved.
-function computeHint(tiles) {
+// Level 1 returns only fromSlot. Returns null when the board is already solved.
+function computeHint(tiles, level = 2) {
   const toSlot = tiles.findIndex((t, i) => t !== i);
   if (toSlot === -1) return null;
   const fromSlot = tiles.indexOf(toSlot);
-  return { fromSlot, toSlot };
+  return level === 1 ? { fromSlot, toSlot: null } : { fromSlot, toSlot };
 }
 
 function computeReward(gridSize, elapsedMs) {
@@ -73,6 +81,7 @@ function publicPlayer(p) {
     puzzlesSolved: p.puzzlesSolved,
     totalMoves: p.totalMoves,
     score: p.score || 0,
+    dailyStreak: p.dailyStreak || 0,
   };
 }
 
@@ -84,7 +93,9 @@ module.exports = {
   shuffledTiles,
   computeReward,
   computeHint,
-  HINT_COST,
+  hintCost,
+  HINT_COSTS,
+  MIN_MS_PER_MOVE,
   applyXp,
   publicPlayer,
 };

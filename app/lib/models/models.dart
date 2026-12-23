@@ -46,6 +46,25 @@ class Player {
       };
 }
 
+/// Where a picture comes from: shown under the board.
+class Attribution {
+  Attribution({required this.title, required this.source, this.sourceUrl});
+
+  final String title;
+  final String source;
+  final String? sourceUrl; // https only
+
+  static Attribution? tryParse(dynamic raw) {
+    if (raw is! Map) return null;
+    final title = (raw['title'] as String?) ?? '';
+    final source = (raw['source'] as String?) ?? '';
+    if (title.isEmpty && source.isEmpty) return null;
+    return Attribution(title: title, source: source, sourceUrl: raw['sourceUrl'] as String?);
+  }
+
+  Map<String, dynamic> toJson() => {'title': title, 'source': source, 'sourceUrl': sourceUrl};
+}
+
 class Puzzle {
   const Puzzle({
     required this.id,
@@ -58,6 +77,9 @@ class Puzzle {
     required this.elapsedMs,
     required this.status,
     this.hintsUsed = 0,
+    this.hintPoints = 0,
+    this.dailyDate,
+    this.attribution,
   });
 
   final String id;
@@ -70,8 +92,18 @@ class Puzzle {
   final int elapsedMs;
   final String status;
 
-  /// Hints used on this puzzle so far. Each one has already cost [kHintCost] points.
+  /// Hints used on this puzzle so far.
   final int hintsUsed;
+
+  /// Points spent on hints for this puzzle.
+  final int hintPoints;
+
+  /// Set for the daily challenge (UTC date, YYYY-MM-DD).
+  final String? dailyDate;
+
+  final Attribution? attribution;
+
+  bool get isDaily => dailyDate != null;
 
   factory Puzzle.fromJson(Map<String, dynamic> j) => Puzzle(
         id: j['id'] as String,
@@ -84,6 +116,9 @@ class Puzzle {
         elapsedMs: (j['elapsedMs'] as num).toInt(),
         status: (j['status'] as String?) ?? 'in_progress',
         hintsUsed: (j['hintsUsed'] as num?)?.toInt() ?? 0,
+        hintPoints: (j['hintPoints'] as num?)?.toInt() ?? 0,
+        dailyDate: j['dailyDate'] as String?,
+        attribution: Attribution.tryParse(j['attribution']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -97,9 +132,12 @@ class Puzzle {
         'elapsedMs': elapsedMs,
         'status': status,
         'hintsUsed': hintsUsed,
+        'hintPoints': hintPoints,
+        'dailyDate': dailyDate,
+        'attribution': attribution?.toJson(),
       };
 
-  Puzzle copyWith({List<int>? tiles, int? moves, int? elapsedMs, int? hintsUsed}) => Puzzle(
+  Puzzle copyWith({List<int>? tiles, int? moves, int? elapsedMs, int? hintsUsed, int? hintPoints}) => Puzzle(
         id: id,
         imageId: imageId,
         imageUrl: imageUrl,
@@ -110,54 +148,101 @@ class Puzzle {
         elapsedMs: elapsedMs ?? this.elapsedMs,
         status: status,
         hintsUsed: hintsUsed ?? this.hintsUsed,
+        hintPoints: hintPoints ?? this.hintPoints,
+        dailyDate: dailyDate,
+        attribution: attribution,
       );
 }
 
-/// Hints used on one phone puzzle. [count] is the running total; [sent] is the total the server
-/// has acknowledged. A hint is only sent once, and the server keeps the largest total.
+/// Hints used on one phone puzzle. [hints] and [points] are running totals; [sentPoints] is what the
+/// server has acknowledged. The server keeps the largest total, so resending is always safe.
 class PendingHints {
-  PendingHints({required this.clientId, required this.count, required this.sent, required this.at});
+  PendingHints({
+    required this.clientId,
+    required this.hints,
+    required this.points,
+    required this.sentPoints,
+    required this.at,
+  });
 
   final String clientId;
-  int count;
-  int sent;
+  int hints;
+  int points;
+  int sentPoints;
   DateTime at;
 
-  bool get unsent => count > sent;
+  bool get unsent => points > sentPoints;
 
   Map<String, dynamic> toJson() => {
         'clientId': clientId,
-        'count': count,
-        'sent': sent,
+        'hints': hints,
+        'points': points,
+        'sentPoints': sentPoints,
         'at': at.toUtc().toIso8601String(),
       };
 
-  factory PendingHints.fromJson(Map<String, dynamic> j) => PendingHints(
-        clientId: j['clientId'] as String,
-        count: (j['count'] as num).toInt(),
-        sent: (j['sent'] as num?)?.toInt() ?? 0,
-        at: DateTime.parse(j['at'] as String),
-      );
+  factory PendingHints.fromJson(Map<String, dynamic> j) {
+    // Older saves kept only a count of hints, each costing 20 points.
+    final hints = (j['hints'] as num?)?.toInt() ?? (j['count'] as num?)?.toInt() ?? 0;
+    return PendingHints(
+      clientId: j['clientId'] as String,
+      hints: hints,
+      points: (j['points'] as num?)?.toInt() ?? hints * 20,
+      sentPoints: (j['sentPoints'] as num?)?.toInt() ?? ((j['sent'] as num?)?.toInt() ?? 0) * 20,
+      at: DateTime.parse(j['at'] as String),
+    );
+  }
 }
 
-/// What a hint returns: the move to make, plus the new hint total and score.
+/// What a hint returns: the move to show (toSlot is null at level 1), the cost and the new totals.
 class HintResult {
-  HintResult({required this.fromSlot, required this.toSlot, required this.hintsUsed, required this.score});
+  HintResult({
+    required this.fromSlot,
+    required this.toSlot,
+    required this.level,
+    required this.cost,
+    required this.hintsUsed,
+    required this.hintPoints,
+    required this.score,
+  });
 
   final int fromSlot;
-  final int toSlot;
+  final int? toSlot;
+  final int level;
+  final int cost;
   final int hintsUsed;
+  final int hintPoints;
   final int score;
 
   factory HintResult.fromJson(Map<String, dynamic> j) {
     final hint = j['hint'] as Map<String, dynamic>;
     return HintResult(
       fromSlot: (hint['fromSlot'] as num).toInt(),
-      toSlot: (hint['toSlot'] as num).toInt(),
+      toSlot: (hint['toSlot'] as num?)?.toInt(),
+      level: (j['level'] as num).toInt(),
+      cost: (j['cost'] as num).toInt(),
       hintsUsed: (j['hintsUsed'] as num).toInt(),
+      hintPoints: (j['hintPoints'] as num).toInt(),
       score: (j['score'] as num).toInt(),
     );
   }
+}
+
+/// Today's daily challenge for this player.
+class DailyStatus {
+  DailyStatus({required this.date, required this.status, required this.streak, required this.bestStreak});
+
+  final String date;
+  final String status; // none | in_progress | completed
+  final int streak;
+  final int bestStreak;
+
+  factory DailyStatus.fromJson(Map<String, dynamic> j) => DailyStatus(
+        date: j['date'] as String,
+        status: j['status'] as String,
+        streak: (j['streak'] as num).toInt(),
+        bestStreak: (j['bestStreak'] as num).toInt(),
+      );
 }
 
 /// One row on the leaderboard.
@@ -257,16 +342,18 @@ class PendingCompletion {
 
 /// A picture reference from the server's /api/images/sample endpoint.
 class ImageRef {
-  ImageRef({required this.id, required this.url, required this.path});
+  ImageRef({required this.id, required this.url, required this.path, this.attribution});
 
   final String id;
   final String url;
   final String path;
+  final Attribution? attribution;
 
   factory ImageRef.fromJson(Map<String, dynamic> j) => ImageRef(
         id: j['id'] as String,
         url: j['url'] as String,
         path: (j['path'] as String?) ?? '',
+        attribution: Attribution.tryParse(j['attribution']),
       );
 }
 
@@ -277,18 +364,21 @@ class CachedImage {
     required this.url,
     required this.fileName,
     required this.cachedAt,
+    this.attribution,
   });
 
   final String id;
   final String url;
   final String fileName;
   final int cachedAt; // milliseconds since epoch
+  final Attribution? attribution;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'url': url,
         'fileName': fileName,
         'cachedAt': cachedAt,
+        'attribution': attribution?.toJson(),
       };
 
   factory CachedImage.fromJson(Map<String, dynamic> j) => CachedImage(
@@ -296,6 +386,7 @@ class CachedImage {
         url: j['url'] as String,
         fileName: j['fileName'] as String,
         cachedAt: (j['cachedAt'] as num).toInt(),
+        attribution: Attribution.tryParse(j['attribution']),
       );
 }
 

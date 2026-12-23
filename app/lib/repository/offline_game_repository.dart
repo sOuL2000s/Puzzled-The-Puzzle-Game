@@ -13,13 +13,16 @@ import '../game_rules.dart';
 import '../models/models.dart';
 import '../platform/device_storage.dart';
 import 'game_repository.dart';
+import 'remote_game_repository.dart';
 
 /// Phone version. Puzzles are played from this phone's storage, so no internet is needed.
 /// Finished puzzles wait in a queue and are sent to the server whenever it can be reached.
 class OfflineGameRepository extends GameRepository {
   OfflineGameRepository._(SharedPreferences prefs)
       : _prefs = prefs,
-        _api = ApiClient();
+        _api = ApiClient() {
+    _online = RemoteGameRepository(_api);
+  }
 
   static const _stateKey = 'offline_state_v1';
   static const _maxCachedPictures = 100;
@@ -30,6 +33,9 @@ class OfflineGameRepository extends GameRepository {
 
   final SharedPreferences _prefs;
   final ApiClient _api;
+
+  // Daily challenges and their results go straight to the server, so the streak is always right.
+  late final RemoteGameRepository _online;
   final math.Random _rng = math.Random();
   final Uuid _uuid = const Uuid();
 
@@ -117,6 +123,8 @@ class OfflineGameRepository extends GameRepository {
   @override
   bool get hasUnsyncedHints => _hints.any((h) => h.unsent);
 
+  RemoteGameRepository get _server => _online;
+
   void _setNetwork(NetworkState state) {
     if (_network == state) return;
     _network = state;
@@ -165,7 +173,7 @@ class OfflineGameRepository extends GameRepository {
       total += computeReward(p.gridSize, p.elapsedMs);
     }
     for (final h in _hints) {
-      total -= (h.count - h.sent) * kHintCost;
+      total -= h.points - h.sentPoints;
     }
     return total;
   }
@@ -185,13 +193,13 @@ class OfflineGameRepository extends GameRepository {
         final batch = _pending.take(_syncBatch).toList();
         final hintBatch = _hints.where((h) => h.unsent).take(_syncBatch).toList();
         // The totals sent now. Hints used while this call is running stay unsent until the next one.
-        final sentCounts = [for (final h in hintBatch) h.count];
+        final sentPoints = [for (final h in hintBatch) h.points];
         final result = await _api.syncCompletions(batch, hints: hintBatch);
 
         final sent = batch.map((b) => b.clientId).toSet();
         _pending.removeWhere((e) => sent.contains(e.clientId));
         for (var i = 0; i < hintBatch.length; i++) {
-          hintBatch[i].sent = sentCounts[i];
+          hintBatch[i].sentPoints = sentPoints[i];
         }
         _hints.removeWhere((h) => !h.unsent && h.clientId != _inProgress?.id);
 
@@ -211,17 +219,18 @@ class OfflineGameRepository extends GameRepository {
     }
   }
 
-  void _recordHintCount(String clientId, int count) {
+  void _recordHint(String clientId, int hints, int points) {
     final now = DateTime.now();
     for (final h in _hints) {
       if (h.clientId == clientId) {
         h
-          ..count = count
+          ..hints = hints
+          ..points = points
           ..at = now;
         return;
       }
     }
-    _hints.add(PendingHints(clientId: clientId, count: count, sent: 0, at: now));
+    _hints.add(PendingHints(clientId: clientId, hints: hints, points: points, sentPoints: 0, at: now));
   }
 
   // ---- Pictures ----------------------------------------------------------
@@ -269,6 +278,7 @@ class OfflineGameRepository extends GameRepository {
       url: ref.url,
       fileName: '${ref.id}.img',
       cachedAt: DateTime.now().millisecondsSinceEpoch,
+      attribution: ref.attribution,
     );
     await writeStoredFile(entry.fileName, bytes);
     _pictures.removeWhere((i) => i.id == ref.id);
@@ -374,6 +384,20 @@ class OfflineGameRepository extends GameRepository {
   Future<Puzzle?> resumePuzzle() async => _inProgress;
 
   @override
+  Future<DailyStatus> dailyStatus() => _server.dailyStatus();
+
+  @override
+  Future<Puzzle> dailyPuzzle() async {
+    try {
+      return await _server.dailyPuzzle();
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw GameException("Today's challenge needs an internet connection. Turn on Wi-Fi or mobile data.", needsInternet: true);
+    }
+  }
+
+  @override
   Future<Puzzle> newPuzzle() async {
     final picture = await _choosePicture();
     final gridSize = gridSizeForLevel(_player.level);
@@ -387,6 +411,7 @@ class OfflineGameRepository extends GameRepository {
       moves: 0,
       elapsedMs: 0,
       status: 'in_progress',
+      attribution: picture.attribution,
     );
     _inProgress = puzzle;
     _remember(picture.id);
@@ -397,6 +422,7 @@ class OfflineGameRepository extends GameRepository {
 
   @override
   Future<void> saveProgress(Puzzle p) async {
+    if (p.isDaily) return _server.saveProgress(p);
     final current = _inProgress;
     if (current == null || current.id != p.id) return;
     _inProgress = p;
@@ -404,7 +430,13 @@ class OfflineGameRepository extends GameRepository {
   }
 
   @override
-  Future<HintResult> hint(Puzzle p) async {
+  Future<HintResult> hint(Puzzle p, int level) async {
+    if (p.isDaily) {
+      final result = await _server.hint(p, level);
+      _player = _player.copyWith(score: result.score);
+      notifyListeners();
+      return result;
+    }
     if (_inProgress?.id != p.id) {
       throw GameException('This puzzle is no longer in progress.');
     }
@@ -412,22 +444,33 @@ class OfflineGameRepository extends GameRepository {
     if (move == null) {
       throw GameException('This puzzle is already solved.');
     }
+    final cost = hintCost(level == 1 ? 1 : 2);
     final used = p.hintsUsed + 1;
-    _inProgress = p.copyWith(hintsUsed: used);
-    _recordHintCount(p.id, used);
-    _player = _player.copyWith(score: _player.score - kHintCost);
+    final spent = p.hintPoints + cost;
+    _inProgress = p.copyWith(hintsUsed: used, hintPoints: spent);
+    _recordHint(p.id, used, spent);
+    _player = _player.copyWith(score: _player.score - cost);
     await _persist();
     notifyListeners();
     return HintResult(
       fromSlot: move.fromSlot,
-      toSlot: move.toSlot,
+      toSlot: level == 1 ? null : move.toSlot,
+      level: level == 1 ? 1 : 2,
+      cost: cost,
       hintsUsed: used,
+      hintPoints: spent,
       score: _player.score,
     );
   }
 
   @override
   Future<CompletionResult> complete(Puzzle p) async {
+    if (p.isDaily) {
+      final result = await _server.complete(p);
+      _player = result.player;
+      notifyListeners();
+      return result;
+    }
     if (!isSolved(p.tiles)) {
       throw GameException('This puzzle is not solved yet.');
     }

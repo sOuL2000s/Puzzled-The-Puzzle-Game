@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 
 /// Draws an n x n puzzle. Tap a tile to select it, tap a second tile to swap.
-/// [hintFrom] and [hintTo] outline a suggested move (the tile to move, and where it goes).
+/// [hintFrom] outlines the suggested tile to move; [hintTo], when set, shows where it goes.
 class PuzzleBoard extends StatefulWidget {
   const PuzzleBoard({
     super.key,
@@ -137,11 +137,9 @@ class _BoardPainter extends CustomPainter {
     if (selected != null) {
       _outline(canvas, cell, selected!, highlight);
     }
-    // The hint: yellow on the tile to move, mint where it belongs.
-    if (hintFrom != null && hintTo != null) {
-      _outline(canvas, cell, hintFrom!, kSun);
-      _outline(canvas, cell, hintTo!, kMint);
-    }
+    // The hint: yellow on the tile to move, mint where it belongs (level 2 only).
+    if (hintFrom != null) _outline(canvas, cell, hintFrom!, kSun);
+    if (hintTo != null) _outline(canvas, cell, hintTo!, kMint);
   }
 
   void _outline(Canvas canvas, double cell, int slot, Color color) {

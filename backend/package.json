@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test test/scoring.test.js"
+    "test": "node --test test/scoring.test.js test/daily-and-credits.test.js"
   },
   "engines": {
     "node": ">=18.17"

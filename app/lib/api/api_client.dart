@@ -77,14 +77,28 @@ class ApiClient {
     return Puzzle.fromJson(j as Map<String, dynamic>);
   }
 
-  /// Uses a hint on the website. Sends the current board, so the hint matches what the player sees.
-  Future<HintResult> hint(String id, Puzzle p) async {
+  /// Uses a hint on the server. Sends the current board, so the hint matches what the player sees.
+  /// [level] 1 marks the tile to move; 2 also shows where it goes.
+  Future<HintResult> hint(String id, Puzzle p, int level) async {
     final j = await _send('POST', '/puzzles/$id/hint', body: {
       'tiles': p.tiles,
       'moves': p.moves,
       'elapsedMs': p.elapsedMs,
+      'level': level,
     });
     return HintResult.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Today's daily challenge for this player.
+  Future<DailyStatus> dailyStatus() async {
+    final j = await _send('GET', '/daily');
+    return DailyStatus.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Starts today's daily challenge, or carries on with it. Needs internet.
+  Future<Puzzle> dailyStart() async {
+    final j = await _send('POST', '/daily/start');
+    return Puzzle.fromJson(j as Map<String, dynamic>);
   }
 
   Future<void> saveProgress(String id, Puzzle p) async {
@@ -116,7 +130,12 @@ class ApiClient {
       body: {
         'completions': items.map((e) => e.toJson()).toList(),
         'hints': hints
-            .map((h) => {'clientId': h.clientId, 'count': h.count, 'at': h.at.toUtc().toIso8601String()})
+            .map((h) => {
+                  'clientId': h.clientId,
+                  'hints': h.hints,
+                  'points': h.points,
+                  'at': h.at.toUtc().toIso8601String(),
+                })
             .toList(),
       },
       timeout: const Duration(seconds: 90), // the free server can take a while to wake

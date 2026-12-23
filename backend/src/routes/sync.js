@@ -8,6 +8,8 @@ const {
   computeReward,
   applyXp,
   publicPlayer,
+  MIN_MS_PER_MOVE,
+  HINT_COSTS,
 } = require('../services/puzzle');
 const { recordPuzzleScore, recordPhoneHints } = require('../services/scoring');
 
@@ -16,6 +18,13 @@ const MAX_ITEMS = 50;
 const IMAGE_PREFIX = 'https://raw.githubusercontent.com/';
 const MAX_ELAPSED_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_HINTS = 1000;
+const MAX_HINT_POINTS = 1000 * Math.max(...Object.values(HINT_COSTS));
+
+// Phones may count at most this many finished puzzles in any 24 hours. Honest players rarely reach it.
+const MAX_SYNCED_PER_DAY = 30;
+// And at most this many points from phone results in any 24 hours (a 3x3 solve is worth up to ~210).
+const MAX_SYNCED_POINTS_PER_DAY = 3000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Checks one offline result. Returns a clean object, or null if it is not a real solve.
 function parseItem(raw) {
@@ -32,11 +41,14 @@ function parseItem(raw) {
 
   const moveCount = Math.floor(Number(moves));
   const elapsed = Math.floor(Number(elapsedMs));
-  if (!Number.isFinite(moveCount) || moveCount < 0) return null;
+  if (!Number.isFinite(moveCount) || moveCount < 1) return null;
   if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > MAX_ELAPSED_MS) return null;
+  // A solve needs at least one swap per move, each taking a human-possible amount of time.
+  if (elapsed < moveCount * MIN_MS_PER_MOVE) return null;
 
+  // The phone's clock is not trusted, so a finish time in the future is treated as now.
   let done = new Date(completedAt);
-  if (Number.isNaN(done.getTime())) done = new Date();
+  if (Number.isNaN(done.getTime()) || done.getTime() > Date.now()) done = new Date();
 
   return {
     clientId,
@@ -50,25 +62,24 @@ function parseItem(raw) {
   };
 }
 
-// Checks one hint report: "this puzzle has had N hints in total, last one at this time".
-// Returns a clean object, or null if it is not valid.
+// Checks one hint report: the phone's puzzle has had `hints` hints costing `points` in total.
 function parseHint(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const { clientId, count, at } = raw;
+  const { clientId, hints, points } = raw;
   if (typeof clientId !== 'string' || clientId.length < 1 || clientId.length > 64) return null;
-  const n = Number(count);
-  if (!Number.isInteger(n) || n < 1 || n > MAX_HINTS) return null;
-  let when = new Date(at);
-  if (Number.isNaN(when.getTime())) when = new Date();
-  return { clientId, count: n, at: when };
+  const count = Number(hints);
+  const cost = Number(points);
+  if (!Number.isInteger(count) || count < 1 || count > MAX_HINTS) return null;
+  if (!Number.isInteger(cost) || cost < 1 || cost > MAX_HINT_POINTS) return null;
+  return { clientId, hints: count, points: cost };
 }
 
 // POST /api/sync
 // Body: {
 //   completions: [ { clientId, imageId, imageUrl, gridSize, tiles, moves, elapsedMs, completedAt } ],
-//   hints:       [ { clientId, count, at } ]   // hint totals for phone puzzles, sent once per change
+//   hints:       [ { clientId, hints, points } ]   // running hint totals for phone puzzles
 // }
-// Sending empty lists just returns the player's current stats.
+// Points are dated when the server receives them. Sending empty lists just returns the stats.
 router.post('/', requirePlayer, async (req, res, next) => {
   try {
     const body = req.body || {};
@@ -79,9 +90,26 @@ router.post('/', requirePlayer, async (req, res, next) => {
     }
 
     const player = await Player.findById(req.player._id);
+    const now = new Date();
     let applied = 0;
     let duplicates = 0;
     let rejected = 0;
+
+    // Phone puzzles counted in the last 24 hours, so a flood of fake results is capped.
+    const dayStart = new Date(now.getTime() - DAY_MS);
+    const [recent] = await Puzzle.aggregate([
+      {
+        $match: {
+          player: player._id,
+          clientId: { $type: 'string' },
+          status: 'completed',
+          createdAt: { $gte: dayStart },
+        },
+      },
+      { $group: { _id: null, count: { $sum: 1 }, points: { $sum: '$xpAwarded' } } },
+    ]);
+    let syncedToday = recent ? recent.count : 0;
+    let pointsToday = recent ? recent.points : 0;
 
     // Hints first, so the score is right before any new solves are added.
     for (const raw of hintList) {
@@ -90,18 +118,17 @@ router.post('/', requirePlayer, async (req, res, next) => {
         rejected++;
         continue;
       }
-      await recordPhoneHints(player, hint.clientId, hint.count, hint.at);
+      await recordPhoneHints(player, hint.clientId, hint.hints, hint.points, now);
     }
     await player.save();
 
     for (const raw of list) {
       const item = parseItem(raw);
-      if (!item) {
+      const xp = item ? computeReward(item.gridSize, item.elapsedMs) : 0;
+      if (!item || syncedToday >= MAX_SYNCED_PER_DAY || pointsToday + xp > MAX_SYNCED_POINTS_PER_DAY) {
         rejected++;
         continue;
       }
-
-      const xp = computeReward(item.gridSize, item.elapsedMs);
       let doc;
       try {
         // Create the record first. The unique index stops the same result being counted twice,
@@ -131,8 +158,10 @@ router.post('/', requirePlayer, async (req, res, next) => {
       applyXp(player, xp);
       player.puzzlesSolved += 1;
       player.totalMoves += item.moves;
-      await recordPuzzleScore(player, doc, xp, item.completedAt);
+      await recordPuzzleScore(player, doc, xp, now);
       await player.save();
+      syncedToday++;
+      pointsToday += xp;
       applied++;
     }
 

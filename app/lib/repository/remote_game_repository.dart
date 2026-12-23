@@ -62,12 +62,18 @@ class RemoteGameRepository extends GameRepository {
   Future<CompletionResult> complete(Puzzle p) => _api.complete(p.id, p);
 
   @override
-  Future<HintResult> hint(Puzzle p) async {
-    final result = await _api.hint(p.id, p);
+  Future<HintResult> hint(Puzzle p, int level) async {
+    final result = await _api.hint(p.id, p, level);
     _player = _player?.copyWith(score: result.score);
     notifyListeners();
     return result;
   }
+
+  @override
+  Future<DailyStatus> dailyStatus() => _api.dailyStatus();
+
+  @override
+  Future<Puzzle> dailyPuzzle() => _api.dailyStart();
 
   @override
   Future<void> resetStatsForLogout() async {
