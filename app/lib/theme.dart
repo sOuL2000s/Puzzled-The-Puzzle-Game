@@ -6,9 +6,12 @@ const kCoral = Color(0xFFFF7A59);
 const kSun = Color(0xFFFFC93C);
 const kMint = Color(0xFF3DD6A4);
 
+/// Light theme: the original look.
+/// Dark theme: deep indigo surfaces that match the dark brand background (see BrandBackground),
+/// with lighter violet for buttons and links so they stay easy to read on dark.
 ThemeData buildTheme(Brightness brightness) {
   final base = ColorScheme.fromSeed(seedColor: kViolet, brightness: brightness);
-  final scheme = base.copyWith(secondary: kCoral, tertiary: kSun);
+  final scheme = brightness == Brightness.dark ? _darkScheme(base) : base.copyWith(secondary: kCoral, tertiary: kSun);
 
   final radius = BorderRadius.circular(18);
 
@@ -70,3 +73,27 @@ ThemeData buildTheme(Brightness brightness) {
     ),
   );
 }
+
+ColorScheme _darkScheme(ColorScheme base) {
+  return base.copyWith(
+    primary: const Color(0xFFB7ADFF),
+    onPrimary: const Color(0xFF1E1560),
+    primaryContainer: const Color(0xFF3D33A8),
+    onPrimaryContainer: const Color(0xFFE6E1FF),
+    secondary: const Color(0xFFFF9A7F),
+    onSecondary: const Color(0xFF4A1A0C),
+    tertiary: kSun,
+    onTertiary: const Color(0xFF3B2C00),
+    surface: const Color(0xFF17153A),
+    onSurface: const Color(0xFFEDEBFF),
+    onSurfaceVariant: const Color(0xFFB9B5DD),
+    surfaceContainerLowest: const Color(0xFF110F2A),
+    surfaceContainerLow: const Color(0xFF1A1845),
+    surfaceContainer: const Color(0xFF211E50),
+    surfaceContainerHigh: const Color(0xFF2A2760),
+    surfaceContainerHighest: const Color(0xFF34306E),
+    outline: const Color(0xFF7D78B8),
+    outlineVariant: const Color(0xFF4A4680),
+  );
+}
+

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../api/api_client.dart';
+import '../appearance.dart';
 import '../repository/game_repository.dart';
 import '../services/backup_service.dart';
 import '../session.dart';
@@ -296,6 +297,49 @@ class _AccountScreenState extends State<AccountScreen> {
                                   onTap: _busy ? null : _import,
                                 ),
                               ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          _SectionTitle('Appearance'),
+                          SoftCard(
+                            child: ValueListenableBuilder<ThemeMode>(
+                              valueListenable: AppearanceSetting.mode,
+                              builder: (context, mode, _) => Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    'Theme',
+                                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'System follows your phone or computer setting.',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                  const SizedBox(height: 14),
+                                  SegmentedButton<ThemeMode>(
+                                    segments: const [
+                                      ButtonSegment(
+                                        value: ThemeMode.light,
+                                        icon: Icon(Icons.light_mode_rounded),
+                                        label: Text('Light'),
+                                      ),
+                                      ButtonSegment(
+                                        value: ThemeMode.dark,
+                                        icon: Icon(Icons.dark_mode_rounded),
+                                        label: Text('Dark'),
+                                      ),
+                                      ButtonSegment(
+                                        value: ThemeMode.system,
+                                        icon: Icon(Icons.brightness_auto_rounded),
+                                        label: Text('System'),
+                                      ),
+                                    ],
+                                    selected: {mode},
+                                    onSelectionChanged: (choice) => AppearanceSetting.choose(choice.first),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           const SizedBox(height: 20),

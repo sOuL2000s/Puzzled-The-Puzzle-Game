@@ -72,6 +72,8 @@ puzzled/
 - **Backups**: *Account → Back up my progress* saves a JSON file. *Restore from a backup*
   adds its puzzles to any account. Puzzles already on the account are skipped, so restoring the
   same file twice is safe.
+- **Appearance**: *Account → Appearance* switches between **Light** (the default), **Dark**, and
+  **System** (follows the phone or computer). The choice is saved on the device.
 - **Check for updates**: the app asks GitHub for the newest release and downloads it on Android.
   On iOS it opens the release page.
 - **Offline (Android and iOS)**: the phone app plays without internet. Progress and
