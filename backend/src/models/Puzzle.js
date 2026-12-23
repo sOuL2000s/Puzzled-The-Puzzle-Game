@@ -13,6 +13,7 @@ const puzzleSchema = new mongoose.Schema(
     // tiles[slot] = index of the piece currently sitting in that slot
     tiles: { type: [Number], required: true },
     moves: { type: Number, default: 0 },
+    hintsUsed: { type: Number, default: 0 },
     elapsedMs: { type: Number, default: 0 },
     status: {
       type: String,

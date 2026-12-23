@@ -1,0 +1,237 @@
+// Leaderboard points. A solved puzzle adds its reward; each hint takes HINT_COST points away.
+// Every change is stored as a ScoreEvent, so any period (week, month, all time) is a simple sum.
+const Player = require('../models/Player');
+const User = require('../models/User');
+const Puzzle = require('../models/Puzzle');
+const ScoreEvent = require('../models/ScoreEvent');
+const { HINT_COST } = require('./puzzle');
+
+const PERIODS = ['week', 'month', 'all'];
+const LIST_SIZE = 50;
+
+function isDuplicateKey(err) {
+  return Boolean(err) && err.code === 11000;
+}
+
+// Adds the reward for a solved puzzle. Calling it twice for the same puzzle adds it once.
+// The caller saves the player afterwards.
+async function recordPuzzleScore(player, puzzle, points, when) {
+  try {
+    await ScoreEvent.create({
+      player: player._id,
+      puzzle: puzzle._id,
+      reason: 'puzzle',
+      delta: points,
+      createdAt: when || new Date(),
+    });
+  } catch (err) {
+    if (isDuplicateKey(err)) return false;
+    throw err;
+  }
+  player.score = (player.score || 0) + points;
+  return true;
+}
+
+// Takes away the cost of `count` hints used on a server puzzle. The caller saves the player.
+async function recordServerHint(player, puzzle, count = 1, when) {
+  await ScoreEvent.create({
+    player: player._id,
+    puzzle: puzzle._id,
+    reason: 'hint',
+    hints: count,
+    delta: -HINT_COST * count,
+    createdAt: when || new Date(),
+  });
+  player.score = (player.score || 0) - HINT_COST * count;
+}
+
+// Sets a phone puzzle's hint total. Sending the same total again changes nothing; a bigger
+// total replaces the old row. Returns 'applied' or 'duplicate'. The caller saves the player.
+async function recordPhoneHints(player, clientId, count, when) {
+  const at = when && when.getTime() <= Date.now() ? when : new Date();
+  const existing = await ScoreEvent.findOne({ player: player._id, clientId, reason: 'hint' });
+  if (existing && existing.hints >= count) return 'duplicate';
+
+  const delta = -HINT_COST * count;
+  if (existing) {
+    player.score = (player.score || 0) + (delta - existing.delta);
+    existing.delta = delta;
+    existing.hints = count;
+    existing.createdAt = at;
+    await existing.save();
+  } else {
+    await ScoreEvent.create({
+      player: player._id,
+      clientId,
+      reason: 'hint',
+      hints: count,
+      delta,
+      createdAt: at,
+    });
+    player.score = (player.score || 0) + delta;
+  }
+  return 'applied';
+}
+
+// The first moment of the period, in UTC. `utcOffsetMin` is the player's offset from UTC in minutes
+// (India is +330), so weeks start on Monday and months on the 1st in the player's own time.
+// Returns null for 'all'.
+function periodStart(period, utcOffsetMin = 0, now = new Date()) {
+  if (period === 'all') return null;
+  const local = new Date(now.getTime() + utcOffsetMin * 60000);
+  const y = local.getUTCFullYear();
+  const m = local.getUTCMonth();
+  const d = local.getUTCDate();
+  let startLocal;
+  if (period === 'month') {
+    startLocal = Date.UTC(y, m, 1);
+  } else {
+    const daysSinceMonday = (local.getUTCDay() + 6) % 7;
+    startLocal = Date.UTC(y, m, d - daysSinceMonday);
+  }
+  return new Date(startLocal - utcOffsetMin * 60000);
+}
+
+// Ranks rows that are already sorted by score (highest first). Tied players share a rank,
+// like a football table: 1, 2, 2, 4.
+function rankRows(rows) {
+  let rank = 0;
+  let previous = null;
+  rows.forEach((row, index) => {
+    if (previous === null || row.score !== previous) {
+      rank = index + 1;
+      previous = row.score;
+    }
+    row.rank = rank;
+  });
+  return rows;
+}
+
+function displayName(row) {
+  const name = (row.name || '').trim();
+  return name || `Solver #${String(row.userId).slice(-4)}`;
+}
+
+// Leaderboard for one period. Only account holders are ranked; guest devices are left out.
+async function buildLeaderboard({ period, utcOffsetMin = 0, viewerPlayerId, now = new Date() }) {
+  const start = periodStart(period, utcOffsetMin, now);
+  const match = start ? { createdAt: { $gte: start } } : {};
+
+  const rows = await ScoreEvent.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: '$player',
+        score: { $sum: '$delta' },
+        solved: { $sum: { $cond: [{ $eq: ['$reason', 'puzzle'] }, 1, 0] } },
+      },
+    },
+    {
+      $lookup: {
+        from: Player.collection.collectionName,
+        localField: '_id',
+        foreignField: '_id',
+        as: 'player',
+      },
+    },
+    { $unwind: '$player' },
+    { $match: { 'player.user': { $ne: null } } },
+    {
+      $lookup: {
+        from: User.collection.collectionName,
+        localField: 'player.user',
+        foreignField: '_id',
+        as: 'user',
+      },
+    },
+    { $unwind: '$user' },
+    {
+      $project: {
+        _id: 0,
+        playerId: '$_id',
+        score: 1,
+        solved: 1,
+        name: '$user.name',
+        userId: '$user._id',
+      },
+    },
+  ]);
+
+  rows.sort((a, b) => b.score - a.score || b.solved - a.solved || displayName(a).localeCompare(displayName(b)));
+  rankRows(rows);
+
+  const viewerId = viewerPlayerId ? String(viewerPlayerId) : null;
+  const toEntry = (row) => ({
+    rank: row.rank,
+    name: displayName(row),
+    score: row.score,
+    solved: row.solved,
+    isYou: viewerId !== null && String(row.playerId) === viewerId,
+  });
+  const mine = rows.find((row) => viewerId !== null && String(row.playerId) === viewerId);
+
+  return {
+    period,
+    startsAt: start ? start.toISOString() : null,
+    totalPlayers: rows.length,
+    entries: rows.slice(0, LIST_SIZE).map(toEntry),
+    you: mine ? toEntry(mine) : null,
+  };
+}
+
+// Brings older data up to date. Puzzles finished before the leaderboard existed get a score row
+// from their finish time, and every player's cached score is set from their rows. Safe to run on
+// every start: it only adds what is missing.
+async function syncScoreHistory() {
+  const scored = new Set(
+    (await ScoreEvent.distinct('puzzle', { reason: 'puzzle' })).map((id) => String(id))
+  );
+  const finished = await Puzzle.find({ status: 'completed' })
+    .select('player xpAwarded completedAt')
+    .lean();
+
+  let added = 0;
+  for (const p of finished) {
+    if (scored.has(String(p._id))) continue;
+    try {
+      await ScoreEvent.create({
+        player: p.player,
+        puzzle: p._id,
+        reason: 'puzzle',
+        delta: p.xpAwarded || 0,
+        createdAt: p.completedAt || new Date(),
+      });
+      added++;
+    } catch (err) {
+      if (!isDuplicateKey(err)) throw err;
+    }
+  }
+
+  const totals = await ScoreEvent.aggregate([
+    { $group: { _id: '$player', score: { $sum: '$delta' } } },
+  ]);
+  if (totals.length) {
+    await Player.bulkWrite(
+      totals.map((t) => ({
+        updateOne: { filter: { _id: t._id }, update: { $set: { score: t.score } } },
+      }))
+    );
+  }
+  // Players with no rows at all should show 0.
+  await Player.updateMany(
+    { _id: { $nin: totals.map((t) => t._id) }, score: { $ne: 0 } },
+    { $set: { score: 0 } }
+  );
+  return added;
+}
+
+module.exports = {
+  PERIODS,
+  recordPuzzleScore,
+  recordServerHint,
+  recordPhoneHints,
+  periodStart,
+  rankRows,
+  buildLeaderboard,
+  syncScoreHistory,
+};

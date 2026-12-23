@@ -1,4 +1,7 @@
-// Game rules: grid size per level, shuffling, validation, XP and level-ups.
+// Game rules: grid size per level, shuffling, validation, XP, level-ups, hints and scores.
+
+// Points taken away each time a hint is used. Keep in step with kHintCost in app/lib/game_rules.dart.
+const HINT_COST = 20;
 
 function gridSizeForLevel(level) {
   return Math.min(3 + Math.floor((level - 1) / 2), 8);
@@ -35,6 +38,15 @@ function shuffledTiles(gridSize) {
   return tiles;
 }
 
+// A hint names one tile that is out of place: move the tile at fromSlot onto toSlot to fix it.
+// Returns null when the board is already solved.
+function computeHint(tiles) {
+  const toSlot = tiles.findIndex((t, i) => t !== i);
+  if (toSlot === -1) return null;
+  const fromSlot = tiles.indexOf(toSlot);
+  return { fromSlot, toSlot };
+}
+
 function computeReward(gridSize, elapsedMs) {
   const base = gridSize * gridSize * 10;
   const speedBonus = Math.max(0, 120 - Math.floor(elapsedMs / 1000));
@@ -60,6 +72,7 @@ function publicPlayer(p) {
     nextLevelXp: xpForLevel(p.level),
     puzzlesSolved: p.puzzlesSolved,
     totalMoves: p.totalMoves,
+    score: p.score || 0,
   };
 }
 
@@ -70,6 +83,8 @@ module.exports = {
   isValidPermutation,
   shuffledTiles,
   computeReward,
+  computeHint,
+  HINT_COST,
   applyXp,
   publicPlayer,
 };

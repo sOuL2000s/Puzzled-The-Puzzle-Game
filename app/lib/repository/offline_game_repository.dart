@@ -38,6 +38,7 @@ class OfflineGameRepository extends GameRepository {
   final List<PendingCompletion> _pending = [];
   final List<CachedImage> _pictures = [];
   final List<String> _recentIds = [];
+  final List<PendingHints> _hints = [];
 
   NetworkState _network = NetworkState.unknown;
   bool _syncing = false;
@@ -70,6 +71,9 @@ class OfflineGameRepository extends GameRepository {
       for (final e in (j['recent'] as List? ?? const [])) {
         _recentIds.add(e as String);
       }
+      for (final e in (j['hints'] as List? ?? const [])) {
+        _hints.add(PendingHints.fromJson(e as Map<String, dynamic>));
+      }
     } catch (_) {
       // Keep unreadable data under a backup key so nothing is silently lost.
       _prefs.setString('${_stateKey}_backup', raw);
@@ -85,6 +89,7 @@ class OfflineGameRepository extends GameRepository {
         'pending': _pending.map((e) => e.toJson()).toList(),
         'pictures': _pictures.map((e) => e.toJson()).toList(),
         'recent': _recentIds,
+        'hints': _hints.map((e) => e.toJson()).toList(),
       }),
     );
   }
@@ -108,6 +113,9 @@ class OfflineGameRepository extends GameRepository {
 
   @override
   bool get syncing => _syncing;
+
+  @override
+  bool get hasUnsyncedHints => _hints.any((h) => h.unsent);
 
   void _setNetwork(NetworkState state) {
     if (_network == state) return;
@@ -150,6 +158,18 @@ class OfflineGameRepository extends GameRepository {
   @override
   Future<void> refresh() => syncNow();
 
+  /// Points that this phone has added or taken away but the server has not confirmed yet.
+  int _outstandingScore() {
+    var total = 0;
+    for (final p in _pending) {
+      total += computeReward(p.gridSize, p.elapsedMs);
+    }
+    for (final h in _hints) {
+      total -= (h.count - h.sent) * kHintCost;
+    }
+    return total;
+  }
+
   @override
   Future<void> syncNow() async {
     if (_syncing) return;
@@ -163,12 +183,21 @@ class OfflineGameRepository extends GameRepository {
       // Always makes at least one call, which also refreshes the stats.
       do {
         final batch = _pending.take(_syncBatch).toList();
-        final result = await _api.syncCompletions(batch);
+        final hintBatch = _hints.where((h) => h.unsent).take(_syncBatch).toList();
+        // The totals sent now. Hints used while this call is running stay unsent until the next one.
+        final sentCounts = [for (final h in hintBatch) h.count];
+        final result = await _api.syncCompletions(batch, hints: hintBatch);
+
         final sent = batch.map((b) => b.clientId).toSet();
         _pending.removeWhere((e) => sent.contains(e.clientId));
-        _player = result.player;
+        for (var i = 0; i < hintBatch.length; i++) {
+          hintBatch[i].sent = sentCounts[i];
+        }
+        _hints.removeWhere((h) => !h.unsent && h.clientId != _inProgress?.id);
+
+        _player = result.player.copyWith(score: result.player.score + _outstandingScore());
         await _persist();
-      } while (_pending.isNotEmpty);
+      } while (_pending.isNotEmpty || _hints.any((h) => h.unsent));
 
       _retryDelaySec = 30;
       _retryTimer?.cancel();
@@ -180,6 +209,19 @@ class OfflineGameRepository extends GameRepository {
       _syncing = false;
       notifyListeners();
     }
+  }
+
+  void _recordHintCount(String clientId, int count) {
+    final now = DateTime.now();
+    for (final h in _hints) {
+      if (h.clientId == clientId) {
+        h
+          ..count = count
+          ..at = now;
+        return;
+      }
+    }
+    _hints.add(PendingHints(clientId: clientId, count: count, sent: 0, at: now));
   }
 
   // ---- Pictures ----------------------------------------------------------
@@ -362,6 +404,29 @@ class OfflineGameRepository extends GameRepository {
   }
 
   @override
+  Future<HintResult> hint(Puzzle p) async {
+    if (_inProgress?.id != p.id) {
+      throw GameException('This puzzle is no longer in progress.');
+    }
+    final move = hintFor(p.tiles);
+    if (move == null) {
+      throw GameException('This puzzle is already solved.');
+    }
+    final used = p.hintsUsed + 1;
+    _inProgress = p.copyWith(hintsUsed: used);
+    _recordHintCount(p.id, used);
+    _player = _player.copyWith(score: _player.score - kHintCost);
+    await _persist();
+    notifyListeners();
+    return HintResult(
+      fromSlot: move.fromSlot,
+      toSlot: move.toSlot,
+      hintsUsed: used,
+      score: _player.score,
+    );
+  }
+
+  @override
   Future<CompletionResult> complete(Puzzle p) async {
     if (!isSolved(p.tiles)) {
       throw GameException('This puzzle is not solved yet.');
@@ -371,6 +436,7 @@ class OfflineGameRepository extends GameRepository {
     _player = levelUp.player.copyWith(
       puzzlesSolved: levelUp.player.puzzlesSolved + 1,
       totalMoves: levelUp.player.totalMoves + p.moves,
+      score: levelUp.player.score + xp,
     );
 
     _pending.add(

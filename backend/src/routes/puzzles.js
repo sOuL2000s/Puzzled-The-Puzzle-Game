@@ -10,9 +10,12 @@ const {
   isSolved,
   isValidPermutation,
   computeReward,
+  computeHint,
   applyXp,
   publicPlayer,
+  HINT_COST,
 } = require('../services/puzzle');
+const { recordPuzzleScore, recordServerHint } = require('../services/scoring');
 
 router.use(requirePlayer);
 
@@ -25,6 +28,7 @@ const toDto = (p) => ({
   tiles: p.tiles,
   moves: p.moves,
   elapsedMs: p.elapsedMs,
+  hintsUsed: p.hintsUsed || 0,
   status: p.status,
   xpAwarded: p.xpAwarded,
   completedAt: p.completedAt,
@@ -140,6 +144,7 @@ router.post('/:id/complete', async (req, res, next) => {
     p.completedAt = new Date();
     p.xpAwarded = xp;
 
+    await recordPuzzleScore(player, p, xp, p.completedAt);
     await Promise.all([p.save(), player.save()]);
 
     res.json({
@@ -147,6 +152,42 @@ router.post('/:id/complete', async (req, res, next) => {
       xpAwarded: xp,
       levelsGained,
       player: publicPlayer(player),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/puzzles/:id/hint - point at one tile that is out of place, and take points away.
+// The phone sends the current board, as with autosave, so the hint matches what the player sees.
+router.post('/:id/hint', async (req, res, next) => {
+  try {
+    const p = await findInProgress(req, res);
+    if (!p) return;
+    const { tiles, moves, elapsedMs } = req.body;
+    if (!isValidPermutation(tiles, p.gridSize * p.gridSize)) {
+      return res.status(400).json({ error: 'Invalid tile state' });
+    }
+    const hint = computeHint(tiles);
+    if (!hint) {
+      return res.status(400).json({ error: 'This puzzle is already solved' });
+    }
+
+    p.tiles = tiles;
+    p.moves = Math.max(0, Math.floor(moves || 0));
+    p.elapsedMs = Math.max(p.elapsedMs, Math.floor(elapsedMs || 0));
+    p.hintsUsed += 1;
+
+    const player = await Player.findById(req.player._id);
+    await p.save();
+    await recordServerHint(player, p, 1);
+    await player.save();
+
+    res.json({
+      hint,
+      hintsUsed: p.hintsUsed,
+      hintCost: HINT_COST,
+      score: player.score,
     });
   } catch (err) {
     next(err);

@@ -55,6 +55,14 @@ puzzled/
 - **Solving**: tap a tile, then tap another to swap them. Any arrangement is solvable.
 - **XP**: `grid² × 10`, plus a speed bonus of up to 120 points for solving within two minutes.
 - **Level up**: each level needs `100 × level` XP. Surplus XP carries over.
+- **Hints**: *Hint* marks one tile that is out of place and the spot it belongs in. You still make the
+  move. Each hint takes **20 points** off your score, and the cost is taken as soon as you use it.
+  Hints are not limited, but the score can go below zero.
+- **Score and leaderboard**: a solved puzzle adds its XP reward to your score, and each hint takes away
+  20 points. Logged-in players can open *Leaderboard* (trophy icon on the home screen, or in Account) to
+  see the top 50 by score for **this week**, **this month** or **all time**, plus their own rank. Weeks
+  and months are counted in the player's own time zone. Guest players are not ranked; create an account
+  to appear on the board. Level and XP are unchanged by hints.
 - **Progress**: the board autosaves every 5 moves and when you leave, so you can
   resume on any device with the same player ID.
 - **Accounts**: sign up or log in with email and password. Passwords are stored as bcrypt
@@ -82,9 +90,11 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 | GET | `/api/puzzles/current` | resume the in-progress puzzle (404 if none) |
 | POST | `/api/puzzles` | start a new puzzle (abandons any in-progress one) |
 | PUT | `/api/puzzles/:id/progress` | autosave `{tiles, moves, elapsedMs}` |
-| POST | `/api/puzzles/:id/complete` | submit a solved board, award XP, level up |
+| POST | `/api/puzzles/:id/complete` | submit a solved board, award XP and score, level up |
+| POST | `/api/puzzles/:id/hint` | use a hint on the current board (body: `tiles`, `moves`, `elapsedMs`); returns the move to show and takes 20 points |
+| GET | `/api/leaderboard?period=week\|month\|all&utcOffset=330` | top 50 account holders by score, plus the caller's own rank (needs an account) |
 | GET | `/api/puzzles/history` | last 50 completed puzzles |
-| POST | `/api/sync` | upload puzzles finished offline (`{completions: [...]}`), each counted once |
+| POST | `/api/sync` | upload puzzles finished offline and hint totals (`{completions: [...], hints: [{clientId, count, at}]}`), each counted once |
 | GET | `/api/images/sample?count=N` | random picture references for offline download (max 50) |
 | POST | `/api/auth/signup` | create an account (email, password, name); this device's guest progress moves into it |
 | POST | `/api/auth/login` | log in with email and password; guest progress on this device is merged in |
@@ -103,3 +113,8 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 - `MONGODB_URI`: MongoDB connection string.
 - `JWT_SECRET`: secret used to sign logins. **Set this on Render** (a long random string). Without it, everyone is logged out whenever the server restarts. Their data is safe.
 - `JWT_TTL`: how long a login lasts (default `30d`).
+
+## Running the API tests
+
+`npm test` (in `backend/`) checks the hint and leaderboard rules. Those rules are also
+mirrored on the phone in `app/lib/game_rules.dart`; keep `HINT_COST` and `kHintCost` equal.

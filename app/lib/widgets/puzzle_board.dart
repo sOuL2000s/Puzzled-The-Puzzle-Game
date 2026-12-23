@@ -3,7 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// Draws an n x n puzzle. Tap a tile to select it, tap a second tile to swap.
+/// [hintFrom] and [hintTo] outline a suggested move (the tile to move, and where it goes).
 class PuzzleBoard extends StatefulWidget {
   const PuzzleBoard({
     super.key,
@@ -11,12 +14,16 @@ class PuzzleBoard extends StatefulWidget {
     required this.gridSize,
     required this.tiles,
     required this.onSwap,
+    this.hintFrom,
+    this.hintTo,
   });
 
   final ui.Image image;
   final int gridSize;
   final List<int> tiles;
   final void Function(int slotA, int slotB) onSwap;
+  final int? hintFrom;
+  final int? hintTo;
 
   @override
   State<PuzzleBoard> createState() => _PuzzleBoardState();
@@ -62,6 +69,8 @@ class _PuzzleBoardState extends State<PuzzleBoard> {
                 selected: _selected,
                 lineColor: Theme.of(context).colorScheme.surface,
                 highlight: Theme.of(context).colorScheme.primary,
+                hintFrom: widget.hintFrom,
+                hintTo: widget.hintTo,
               ),
             ),
           );
@@ -79,6 +88,8 @@ class _BoardPainter extends CustomPainter {
     required this.selected,
     required this.lineColor,
     required this.highlight,
+    required this.hintFrom,
+    required this.hintTo,
   });
 
   final ui.Image image;
@@ -87,6 +98,8 @@ class _BoardPainter extends CustomPainter {
   final int? selected;
   final Color lineColor;
   final Color highlight;
+  final int? hintFrom;
+  final int? hintTo;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -122,17 +135,26 @@ class _BoardPainter extends CustomPainter {
     }
 
     if (selected != null) {
-      final sr = selected! ~/ n;
-      final sc = selected! % n;
-      final rect = Rect.fromLTWH(sc * cell, sr * cell, cell, cell).deflate(3);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = highlight
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 5,
-      );
+      _outline(canvas, cell, selected!, highlight);
     }
+    // The hint: yellow on the tile to move, mint where it belongs.
+    if (hintFrom != null && hintTo != null) {
+      _outline(canvas, cell, hintFrom!, kSun);
+      _outline(canvas, cell, hintTo!, kMint);
+    }
+  }
+
+  void _outline(Canvas canvas, double cell, int slot, Color color) {
+    final sr = slot ~/ n;
+    final sc = slot % n;
+    final rect = Rect.fromLTWH(sc * cell, sr * cell, cell, cell).deflate(3);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5,
+    );
   }
 
   @override
@@ -140,5 +162,7 @@ class _BoardPainter extends CustomPainter {
       !identical(old.tiles, tiles) ||
       old.selected != selected ||
       !identical(old.image, image) ||
-      old.n != n;
+      old.n != n ||
+      old.hintFrom != hintFrom ||
+      old.hintTo != hintTo;
 }

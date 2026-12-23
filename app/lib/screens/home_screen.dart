@@ -10,6 +10,7 @@ import '../widgets/update_dialog.dart';
 import 'account_screen.dart';
 import 'auth_screen.dart';
 import 'game_screen.dart';
+import 'leaderboard_screen.dart';
 import 'splash_screen.dart';
 
 const _playLines = [
@@ -113,6 +114,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ).then((_) {
       if (mounted) _refresh();
     });
+  }
+
+  void _openLeaderboard() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const LeaderboardScreen()),
+    );
   }
 
   void _openAuth({required bool signup}) {
@@ -253,7 +261,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      p == null ? '' : '${p.puzzlesSolved} solved · ${p.totalMoves} moves',
+                      p == null ? '' : '${p.puzzlesSolved} solved · ${p.totalMoves} moves · ${p.score} pts',
                       style: const TextStyle(color: Colors.white70),
                     ),
                   ],
@@ -496,6 +504,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 0.5),
         ),
         const Spacer(),
+        IconButton(
+          tooltip: 'Leaderboard',
+          onPressed: _openLeaderboard,
+          icon: const Icon(Icons.emoji_events_rounded),
+        ),
         IconButton(
           tooltip: 'Check for updates',
           onPressed: () => showUpdateCheck(context),

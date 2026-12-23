@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const Player = require('../models/Player');
 const Puzzle = require('../models/Puzzle');
+const ScoreEvent = require('../models/ScoreEvent');
 const { applyXp } = require('./puzzle');
 
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
@@ -92,6 +93,12 @@ async function recomputeStats(player) {
   applyXp(player, totalXp);
   player.puzzlesSolved = done.length;
   player.totalMoves = totalMoves;
+
+  const [scoreTotal] = await ScoreEvent.aggregate([
+    { $match: { player: player._id } },
+    { $group: { _id: null, score: { $sum: '$delta' } } },
+  ]);
+  player.score = scoreTotal ? scoreTotal.score : 0;
   await player.save();
 }
 
@@ -109,13 +116,16 @@ async function mergeGuestIntoAccount(accountPlayer, guestId) {
       await puzzle.save();
     } catch (err) {
       if (err && err.code === 11000) {
-        // The same result is already on the account, so keep that copy.
+        // The same result is already on the account, so keep that copy and its score.
+        await ScoreEvent.deleteMany({ puzzle: puzzle._id });
         await Puzzle.deleteOne({ _id: puzzle._id });
       } else {
         throw err;
       }
     }
   }
+  // Points (and hint costs) that the guest earned move with the player.
+  await ScoreEvent.updateMany({ player: guest._id }, { $set: { player: accountPlayer._id } });
   await Player.deleteOne({ _id: guest._id });
   await recomputeStats(accountPlayer);
   return true;

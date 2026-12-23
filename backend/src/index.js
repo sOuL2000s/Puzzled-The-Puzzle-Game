@@ -12,6 +12,8 @@ const syncRouter = require('./routes/sync');
 const imagesRouter = require('./routes/images');
 const authRouter = require('./routes/auth');
 const accountRouter = require('./routes/account');
+const leaderboardRouter = require('./routes/leaderboard');
+const { syncScoreHistory } = require('./services/scoring');
 
 const app = express();
 app.use(cors());
@@ -27,6 +29,7 @@ app.use('/api/sync', syncRouter);
 app.use('/api/images', imagesRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/account', accountRouter);
+app.use('/api/leaderboard', leaderboardRouter);
 
 // Website: serve the Flutter web build from the same origin if it exists.
 const webDir = path.resolve(__dirname, '..', config.webDir);
@@ -47,7 +50,14 @@ if (!config.jwtSecretIsSet) {
 }
 
 connectDb()
-  .then(() => {
+  .then(async () => {
+    // Fills in leaderboard points for puzzles finished before the leaderboard existed.
+    try {
+      const added = await syncScoreHistory();
+      if (added) console.log(`Added leaderboard points for ${added} earlier puzzle(s)`);
+    } catch (err) {
+      console.error('Could not update leaderboard history:', err);
+    }
     app.listen(config.port, () => {
       console.log(`Puzzled API on http://localhost:${config.port}`);
       startKeepAlive();

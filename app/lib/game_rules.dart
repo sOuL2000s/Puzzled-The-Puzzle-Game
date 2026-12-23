@@ -31,6 +31,28 @@ List<int> shuffledTiles(int gridSize, math.Random rng) {
   return tiles;
 }
 
+/// Points taken away each time a hint is used. Keep in step with HINT_COST in backend/src/services/puzzle.js.
+const int kHintCost = 20;
+
+/// One move that puts a tile in its place: the tile at [fromSlot] goes to [toSlot].
+class HintMove {
+  const HintMove(this.fromSlot, this.toSlot);
+
+  final int fromSlot;
+  final int toSlot;
+}
+
+/// Names one tile that is out of place. Returns null when the board is solved.
+/// Same rule as the server, so a phone hint and a website hint match.
+HintMove? hintFor(List<int> tiles) {
+  for (var slot = 0; slot < tiles.length; slot++) {
+    if (tiles[slot] != slot) {
+      return HintMove(tiles.indexOf(slot), slot);
+    }
+  }
+  return null;
+}
+
 int computeReward(int gridSize, int elapsedMs) {
   final base = gridSize * gridSize * 10;
   final speedBonus = math.max(0, 120 - elapsedMs ~/ 1000);

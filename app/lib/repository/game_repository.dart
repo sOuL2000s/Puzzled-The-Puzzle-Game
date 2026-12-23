@@ -75,6 +75,13 @@ abstract class GameRepository extends ChangeNotifier {
   /// Records a solved puzzle and returns the reward.
   Future<CompletionResult> complete(Puzzle p);
 
+  /// Uses a hint on [p]. Takes away the hint cost and returns the move to show.
+  /// Throws [GameException] when it cannot.
+  Future<HintResult> hint(Puzzle p);
+
+  /// True while hint costs on this phone have not reached the server yet.
+  bool get hasUnsyncedHints => false;
+
   /// Clears the account's stats from this device after logging out.
   Future<void> resetStatsForLogout();
 

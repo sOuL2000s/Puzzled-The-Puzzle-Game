@@ -77,6 +77,16 @@ class ApiClient {
     return Puzzle.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Uses a hint on the website. Sends the current board, so the hint matches what the player sees.
+  Future<HintResult> hint(String id, Puzzle p) async {
+    final j = await _send('POST', '/puzzles/$id/hint', body: {
+      'tiles': p.tiles,
+      'moves': p.moves,
+      'elapsedMs': p.elapsedMs,
+    });
+    return HintResult.fromJson(j as Map<String, dynamic>);
+  }
+
   Future<void> saveProgress(String id, Puzzle p) async {
     await _send('PUT', '/puzzles/$id/progress', body: {
       'tiles': p.tiles,
@@ -94,13 +104,21 @@ class ApiClient {
     return CompletionResult.fromJson(j as Map<String, dynamic>);
   }
 
-  /// Uploads finished puzzles. Each one is counted once, however often it is sent.
-  /// An empty list just refreshes the stats.
-  Future<SyncResult> syncCompletions(List<PendingCompletion> items) async {
+  /// Uploads finished puzzles and hint totals. Each one is counted once, however often it is sent.
+  /// Empty lists just refresh the stats.
+  Future<SyncResult> syncCompletions(
+    List<PendingCompletion> items, {
+    List<PendingHints> hints = const [],
+  }) async {
     final j = await _send(
       'POST',
       '/sync',
-      body: {'completions': items.map((e) => e.toJson()).toList()},
+      body: {
+        'completions': items.map((e) => e.toJson()).toList(),
+        'hints': hints
+            .map((h) => {'clientId': h.clientId, 'count': h.count, 'at': h.at.toUtc().toIso8601String()})
+            .toList(),
+      },
       timeout: const Duration(seconds: 90), // the free server can take a while to wake
     ) as Map<String, dynamic>;
     return SyncResult.fromJson(j);
@@ -139,6 +157,14 @@ class ApiClient {
       AccountInfo.fromJson(j['user'] as Map<String, dynamic>),
       Player.fromJson(j['player'] as Map<String, dynamic>),
     );
+  }
+
+  /// Leaderboard for [period] ('week', 'month' or 'all'). The server reckons weeks and months
+  /// in this phone's time zone, so the UTC offset is sent too. Logged-in accounts only.
+  Future<Leaderboard> leaderboard({required String period}) async {
+    final offset = DateTime.now().timeZoneOffset.inMinutes;
+    final j = await _send('GET', '/leaderboard?period=$period&utcOffset=$offset');
+    return Leaderboard.fromJson(j as Map<String, dynamic>);
   }
 
   /// The whole backup, as a JSON map.

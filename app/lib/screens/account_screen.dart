@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/update_dialog.dart';
 import 'auth_screen.dart';
+import 'leaderboard_screen.dart';
 import 'splash_screen.dart';
 
 class AccountScreen extends StatefulWidget {
@@ -89,15 +90,17 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _logout() async {
     final repo = widget.repo;
-    if (repo.pendingCount > 0) {
+    if (repo.pendingCount > 0 || repo.hasUnsyncedHints) {
+      final waiting = repo.pendingCount > 0
+          ? '${repo.pendingCount} finished ${repo.pendingCount == 1 ? 'puzzle is' : 'puzzles are'} '
+              'still waiting to save to your account.'
+          : 'Points from hints you used are still waiting to save to your account.';
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Not quite yet'),
           content: Text(
-            '${repo.pendingCount} finished ${repo.pendingCount == 1 ? 'puzzle is' : 'puzzles are'} '
-            "still waiting to save to your account. Connect to the internet so they're saved first, "
-            'then log out.',
+            '$waiting Connect to the internet so they\'re saved first, then log out.',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('OK')),
@@ -256,6 +259,8 @@ class _AccountScreenState extends State<AccountScreen> {
                               Expanded(child: _StatTile(icon: Icons.extension_rounded, value: '${p?.puzzlesSolved ?? 0}', label: 'Solved')),
                               const SizedBox(width: 12),
                               Expanded(child: _StatTile(icon: Icons.touch_app_rounded, value: '${p?.totalMoves ?? 0}', label: 'Moves')),
+                              const SizedBox(width: 12),
+                              Expanded(child: _StatTile(icon: Icons.stars_rounded, value: '${p?.score ?? 0}', label: 'Score')),
                             ],
                           ),
                           const SizedBox(height: 20),
@@ -264,6 +269,17 @@ class _AccountScreenState extends State<AccountScreen> {
                             padding: EdgeInsets.zero,
                             child: Column(
                               children: [
+                                ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                                  leading: const Icon(Icons.emoji_events_rounded),
+                                  title: const Text('Leaderboard'),
+                                  subtitle: const Text('See who has the highest score this week, this month or all time'),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(builder: (_) => const LeaderboardScreen()),
+                                  ),
+                                ),
+                                const Divider(height: 1, indent: 20, endIndent: 20),
                                 ListTile(
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
                                   leading: const Icon(Icons.file_download_outlined),

@@ -41,6 +41,8 @@ class _GameScreenState extends State<GameScreen> {
   final Stopwatch _watch = Stopwatch();
   int _baseElapsed = 0;
   int _movesSinceSave = 0;
+  int? _hintFrom; // slot of the tile the hint suggests moving
+  int? _hintTo; // slot where that tile belongs
 
   int get _elapsed => _baseElapsed + _watch.elapsedMilliseconds;
 
@@ -122,7 +124,11 @@ class _GameScreenState extends State<GameScreen> {
     tiles[b] = tmp;
 
     _puzzle = p.copyWith(tiles: tiles, moves: p.moves + 1, elapsedMs: _elapsed);
-    setState(() {});
+    // The board changed, so the old suggestion no longer applies.
+    setState(() {
+      _hintFrom = null;
+      _hintTo = null;
+    });
 
     if (isSolved(tiles)) {
       _complete();
@@ -143,6 +149,49 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
+  /// Asks before spending points, then shows the suggested move on the board.
+  Future<void> _useHint() async {
+    final p = _puzzle;
+    if (p == null || _finished) return;
+
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Text('💡', style: TextStyle(fontSize: 40)),
+        title: const Text('Use a hint?', textAlign: TextAlign.center),
+        content: Text(
+          'It costs $kHintCost points. The board will mark one tile that is out of place, '
+          'and the spot it belongs in. You still make the move.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Show me')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+
+    try {
+      final result = await widget.repo.hint(p.copyWith(elapsedMs: _elapsed));
+      if (!mounted) return;
+      final current = _puzzle;
+      setState(() {
+        if (current != null) _puzzle = current.copyWith(hintsUsed: result.hintsUsed);
+        // Only mark the board if the player has not moved since asking.
+        if (identical(current, p)) {
+          _hintFrom = result.fromSlot;
+          _hintTo = result.toSlot;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Hint used: −$kHintCost points. Score ${result.score}.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    }
+  }
+
   Future<void> _complete() async {
     _finished = true;
     _watch.stop();
@@ -151,7 +200,7 @@ class _GameScreenState extends State<GameScreen> {
     try {
       final result = await widget.repo.complete(p);
       if (!mounted) return;
-      final next = await _showWin(result);
+      final next = await _showWin(result, p.hintsUsed);
       if (!mounted) return;
       if (next == true) {
         _load(fresh: true);
@@ -170,7 +219,7 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
-  Future<bool?> _showWin(CompletionResult r) {
+  Future<bool?> _showWin(CompletionResult r, int hintsUsed) {
     final String? saveNote;
     if (!r.pendingSync) {
       saveNote = null;
@@ -215,6 +264,14 @@ class _GameScreenState extends State<GameScreen> {
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
+            if (hintsUsed > 0) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Hints used: $hintsUsed (−${hintsUsed * kHintCost} points)',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
             if (saveNote != null) ...[
               const SizedBox(height: 14),
               Container(
@@ -345,6 +402,7 @@ class _GameScreenState extends State<GameScreen> {
               _chip(Icons.touch_app_rounded, '${p.moves} moves'),
               _chip(Icons.timer_rounded, _formatTime(_elapsed)),
               _chip(Icons.grid_on_rounded, '${p.gridSize} × ${p.gridSize}'),
+              if (p.hintsUsed > 0) _chip(Icons.lightbulb_outline_rounded, '${p.hintsUsed} hint${p.hintsUsed == 1 ? '' : 's'}'),
             ],
           ),
           const SizedBox(height: 18),
@@ -352,6 +410,12 @@ class _GameScreenState extends State<GameScreen> {
             onPressed: _showReference,
             icon: const Icon(Icons.image_outlined),
             label: const Text('Peek at the picture'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _useHint,
+            icon: const Icon(Icons.lightbulb_outline_rounded),
+            label: Text('Hint (−$kHintCost points)'),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
@@ -375,6 +439,8 @@ class _GameScreenState extends State<GameScreen> {
               gridSize: p.gridSize,
               tiles: p.tiles,
               onSwap: _swap,
+              hintFrom: _hintFrom,
+              hintTo: _hintTo,
             ),
           ),
         ),
@@ -425,6 +491,8 @@ class _GameScreenState extends State<GameScreen> {
                       gridSize: p.gridSize,
                       tiles: p.tiles,
                       onSwap: _swap,
+                      hintFrom: _hintFrom,
+                      hintTo: _hintTo,
                     ),
                   ),
                 ),

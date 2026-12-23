@@ -9,11 +9,13 @@ const {
   applyXp,
   publicPlayer,
 } = require('../services/puzzle');
+const { recordPuzzleScore, recordPhoneHints } = require('../services/scoring');
 
 // Phones send finished puzzles in small batches so each request stays well under the body limit.
 const MAX_ITEMS = 50;
 const IMAGE_PREFIX = 'https://raw.githubusercontent.com/';
 const MAX_ELAPSED_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_HINTS = 1000;
 
 // Checks one offline result. Returns a clean object, or null if it is not a real solve.
 function parseItem(raw) {
@@ -48,13 +50,31 @@ function parseItem(raw) {
   };
 }
 
+// Checks one hint report: "this puzzle has had N hints in total, last one at this time".
+// Returns a clean object, or null if it is not valid.
+function parseHint(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const { clientId, count, at } = raw;
+  if (typeof clientId !== 'string' || clientId.length < 1 || clientId.length > 64) return null;
+  const n = Number(count);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_HINTS) return null;
+  let when = new Date(at);
+  if (Number.isNaN(when.getTime())) when = new Date();
+  return { clientId, count: n, at: when };
+}
+
 // POST /api/sync
-// Body: { completions: [ { clientId, imageId, imageUrl, gridSize, tiles, moves, elapsedMs, completedAt } ] }
-// Sending an empty list just returns the player's current stats.
+// Body: {
+//   completions: [ { clientId, imageId, imageUrl, gridSize, tiles, moves, elapsedMs, completedAt } ],
+//   hints:       [ { clientId, count, at } ]   // hint totals for phone puzzles, sent once per change
+// }
+// Sending empty lists just returns the player's current stats.
 router.post('/', requirePlayer, async (req, res, next) => {
   try {
-    const list = req.body && Array.isArray(req.body.completions) ? req.body.completions : [];
-    if (list.length > MAX_ITEMS) {
+    const body = req.body || {};
+    const list = Array.isArray(body.completions) ? body.completions : [];
+    const hintList = Array.isArray(body.hints) ? body.hints : [];
+    if (list.length > MAX_ITEMS || hintList.length > MAX_ITEMS) {
       return res.status(400).json({ error: `Send at most ${MAX_ITEMS} results at a time` });
     }
 
@@ -62,6 +82,17 @@ router.post('/', requirePlayer, async (req, res, next) => {
     let applied = 0;
     let duplicates = 0;
     let rejected = 0;
+
+    // Hints first, so the score is right before any new solves are added.
+    for (const raw of hintList) {
+      const hint = parseHint(raw);
+      if (!hint) {
+        rejected++;
+        continue;
+      }
+      await recordPhoneHints(player, hint.clientId, hint.count, hint.at);
+    }
+    await player.save();
 
     for (const raw of list) {
       const item = parseItem(raw);
@@ -71,10 +102,11 @@ router.post('/', requirePlayer, async (req, res, next) => {
       }
 
       const xp = computeReward(item.gridSize, item.elapsedMs);
+      let doc;
       try {
         // Create the record first. The unique index stops the same result being counted twice,
         // even if two requests race each other.
-        await Puzzle.create({
+        doc = await Puzzle.create({
           player: player._id,
           clientId: item.clientId,
           imageId: item.imageId,
@@ -99,10 +131,12 @@ router.post('/', requirePlayer, async (req, res, next) => {
       applyXp(player, xp);
       player.puzzlesSolved += 1;
       player.totalMoves += item.moves;
+      await recordPuzzleScore(player, doc, xp, item.completedAt);
       await player.save();
       applied++;
     }
 
+    await player.save();
     res.json({ player: publicPlayer(player), applied, duplicates, rejected });
   } catch (err) {
     next(err);

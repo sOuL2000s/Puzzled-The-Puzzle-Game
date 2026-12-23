@@ -6,6 +6,7 @@ class Player {
     required this.xp,
     required this.puzzlesSolved,
     this.totalMoves = 0,
+    this.score = 0,
   });
 
   factory Player.fresh() => const Player(level: 1, xp: 0, puzzlesSolved: 0);
@@ -15,13 +16,17 @@ class Player {
   final int puzzlesSolved;
   final int totalMoves;
 
+  /// Leaderboard points: puzzle rewards minus hint costs.
+  final int score;
+
   int get nextLevelXp => 100 * level;
 
-  Player copyWith({int? level, int? xp, int? puzzlesSolved, int? totalMoves}) => Player(
+  Player copyWith({int? level, int? xp, int? puzzlesSolved, int? totalMoves, int? score}) => Player(
         level: level ?? this.level,
         xp: xp ?? this.xp,
         puzzlesSolved: puzzlesSolved ?? this.puzzlesSolved,
         totalMoves: totalMoves ?? this.totalMoves,
+        score: score ?? this.score,
       );
 
   factory Player.fromJson(Map<String, dynamic> j) => Player(
@@ -29,6 +34,7 @@ class Player {
         xp: (j['xp'] as num).toInt(),
         puzzlesSolved: (j['puzzlesSolved'] as num).toInt(),
         totalMoves: (j['totalMoves'] as num?)?.toInt() ?? 0,
+        score: (j['score'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -36,6 +42,7 @@ class Player {
         'xp': xp,
         'puzzlesSolved': puzzlesSolved,
         'totalMoves': totalMoves,
+        'score': score,
       };
 }
 
@@ -50,6 +57,7 @@ class Puzzle {
     required this.moves,
     required this.elapsedMs,
     required this.status,
+    this.hintsUsed = 0,
   });
 
   final String id;
@@ -62,6 +70,9 @@ class Puzzle {
   final int elapsedMs;
   final String status;
 
+  /// Hints used on this puzzle so far. Each one has already cost [kHintCost] points.
+  final int hintsUsed;
+
   factory Puzzle.fromJson(Map<String, dynamic> j) => Puzzle(
         id: j['id'] as String,
         imageId: (j['imageId'] as String?) ?? '',
@@ -72,6 +83,7 @@ class Puzzle {
         moves: (j['moves'] as num).toInt(),
         elapsedMs: (j['elapsedMs'] as num).toInt(),
         status: (j['status'] as String?) ?? 'in_progress',
+        hintsUsed: (j['hintsUsed'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -84,9 +96,10 @@ class Puzzle {
         'moves': moves,
         'elapsedMs': elapsedMs,
         'status': status,
+        'hintsUsed': hintsUsed,
       };
 
-  Puzzle copyWith({List<int>? tiles, int? moves, int? elapsedMs}) => Puzzle(
+  Puzzle copyWith({List<int>? tiles, int? moves, int? elapsedMs, int? hintsUsed}) => Puzzle(
         id: id,
         imageId: imageId,
         imageUrl: imageUrl,
@@ -96,6 +109,104 @@ class Puzzle {
         moves: moves ?? this.moves,
         elapsedMs: elapsedMs ?? this.elapsedMs,
         status: status,
+        hintsUsed: hintsUsed ?? this.hintsUsed,
+      );
+}
+
+/// Hints used on one phone puzzle. [count] is the running total; [sent] is the total the server
+/// has acknowledged. A hint is only sent once, and the server keeps the largest total.
+class PendingHints {
+  PendingHints({required this.clientId, required this.count, required this.sent, required this.at});
+
+  final String clientId;
+  int count;
+  int sent;
+  DateTime at;
+
+  bool get unsent => count > sent;
+
+  Map<String, dynamic> toJson() => {
+        'clientId': clientId,
+        'count': count,
+        'sent': sent,
+        'at': at.toUtc().toIso8601String(),
+      };
+
+  factory PendingHints.fromJson(Map<String, dynamic> j) => PendingHints(
+        clientId: j['clientId'] as String,
+        count: (j['count'] as num).toInt(),
+        sent: (j['sent'] as num?)?.toInt() ?? 0,
+        at: DateTime.parse(j['at'] as String),
+      );
+}
+
+/// What a hint returns: the move to make, plus the new hint total and score.
+class HintResult {
+  HintResult({required this.fromSlot, required this.toSlot, required this.hintsUsed, required this.score});
+
+  final int fromSlot;
+  final int toSlot;
+  final int hintsUsed;
+  final int score;
+
+  factory HintResult.fromJson(Map<String, dynamic> j) {
+    final hint = j['hint'] as Map<String, dynamic>;
+    return HintResult(
+      fromSlot: (hint['fromSlot'] as num).toInt(),
+      toSlot: (hint['toSlot'] as num).toInt(),
+      hintsUsed: (j['hintsUsed'] as num).toInt(),
+      score: (j['score'] as num).toInt(),
+    );
+  }
+}
+
+/// One row on the leaderboard.
+class LeaderboardEntry {
+  LeaderboardEntry({
+    required this.rank,
+    required this.name,
+    required this.score,
+    required this.solved,
+    required this.isYou,
+  });
+
+  final int rank;
+  final String name;
+  final int score;
+  final int solved;
+  final bool isYou;
+
+  factory LeaderboardEntry.fromJson(Map<String, dynamic> j) => LeaderboardEntry(
+        rank: (j['rank'] as num).toInt(),
+        name: j['name'] as String,
+        score: (j['score'] as num).toInt(),
+        solved: (j['solved'] as num).toInt(),
+        isYou: j['isYou'] == true,
+      );
+}
+
+class Leaderboard {
+  Leaderboard({
+    required this.period,
+    required this.totalPlayers,
+    required this.entries,
+    required this.you,
+  });
+
+  final String period;
+  final int totalPlayers;
+  final List<LeaderboardEntry> entries;
+
+  /// The logged-in player's own row, even when they are outside the top list. Null if no points yet.
+  final LeaderboardEntry? you;
+
+  factory Leaderboard.fromJson(Map<String, dynamic> j) => Leaderboard(
+        period: j['period'] as String,
+        totalPlayers: (j['totalPlayers'] as num).toInt(),
+        entries: (j['entries'] as List)
+            .map((e) => LeaderboardEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        you: j['you'] == null ? null : LeaderboardEntry.fromJson(j['you'] as Map<String, dynamic>),
       );
 }
 
