@@ -34,7 +34,20 @@ test('all time has no start date', () => {
   assert.equal(periodStart('all', 0), null);
 });
 
-test('tied players share a rank', () => {
-  const ranks = rankRows([{ score: 50 }, { score: 40 }, { score: 40 }, { score: 10 }]).map((r) => r.rank);
+test('players with the same score and the same total time share a rank', () => {
+  const ranks = rankRows([
+    { score: 50, timeMs: 1 },
+    { score: 40, timeMs: 5 },
+    { score: 40, timeMs: 5 },
+    { score: 10, timeMs: 1 },
+  ]).map((r) => r.rank);
   assert.deepEqual(ranks, [1, 2, 2, 4]);
+});
+
+test('a tie on score is not a tie on rank when the total times differ', () => {
+  const ranks = rankRows([
+    { score: 40, timeMs: 90000 },
+    { score: 40, timeMs: 60000 },
+  ]).map((r) => r.rank);
+  assert.deepEqual(ranks, [1, 2], 'the faster total time is ahead');
 });

@@ -70,6 +70,9 @@ puzzled/
 - **Friends**: every account has an 8-character friend code (*Account → Friends*). Type someone's code
   to send a request; if they already asked you, it is accepted straight away. Requests can also be sent
   from a profile. Removing a friend removes both sides.
+- **Ties**: players level on points are ordered by **total solve time** in the period (less time ranks
+  higher). If that is also equal, the player with more puzzles solved is ahead, then name. Players who
+  match on points and total time share a rank. Each leaderboard row shows the total time.
 - **Friends leaderboard**: on the leaderboard, *Friends* shows only you and your accepted friends, ranked
   among yourselves, for the same periods.
 - **Profiles and badges**: each profile shows level, solved count, score, best daily streak and badges

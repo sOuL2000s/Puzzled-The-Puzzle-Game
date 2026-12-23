@@ -183,7 +183,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    '${e.solved} solved',
+                    '${e.solved} solved · ${formatDuration(e.timeMs)} total',
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ],
@@ -219,7 +219,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
         _yourRank(theme, board),
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
+        Text(
+          'Players level on points are ordered by total solve time: the faster total ranks higher.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
         if (board.entries.isEmpty)
           Padding(
             padding: const EdgeInsets.all(24),

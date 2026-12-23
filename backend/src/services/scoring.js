@@ -31,6 +31,7 @@ async function recordPuzzleScore(player, puzzle, points, when) {
       puzzle: puzzle._id,
       reason: 'puzzle',
       delta: points,
+      elapsedMs: puzzle.elapsedMs || 0,
       createdAt: when || new Date(),
     });
   } catch (err) {
@@ -111,17 +112,18 @@ function periodStart(period, utcOffsetMin = 0, now = new Date()) {
   return new Date(startLocal - utcOffsetMin * 60000);
 }
 
-// Ranks rows that are already sorted by score (highest first). Tied players share a rank,
-// like a football table: 1, 2, 2, 4.
+// Ranks rows that are already sorted (best first). Players with the same score AND the same total
+// solve time share a rank, like a football table: 1, 2, 2, 4. A tie on score alone is still broken
+// by time, so those players get different ranks.
 function rankRows(rows) {
   let rank = 0;
   let previous = null;
   rows.forEach((row, index) => {
-    if (previous === null || row.score !== previous) {
-      rank = index + 1;
-      previous = row.score;
-    }
+    const sameAsPrevious =
+      previous !== null && row.score === previous.score && row.timeMs === previous.timeMs;
+    if (!sameAsPrevious) rank = index + 1;
     row.rank = rank;
+    previous = row;
   });
   return rows;
 }
@@ -152,6 +154,8 @@ async function queryRankedRows(period, utcOffsetMin, now) {
         _id: '$player',
         score: { $sum: '$delta' },
         solved: { $sum: { $cond: [{ $eq: ['$reason', 'puzzle'] }, 1, 0] } },
+        // Total time spent solving in the period: the tie-breaker (less time ranks higher).
+        timeMs: { $sum: { $cond: [{ $eq: ['$reason', 'puzzle'] }, { $ifNull: ['$elapsedMs', 0] }, 0] } },
       },
     },
     {
@@ -179,13 +183,20 @@ async function queryRankedRows(period, utcOffsetMin, now) {
         playerId: '$_id',
         score: 1,
         solved: 1,
+        timeMs: 1,
         name: '$user.name',
         userId: '$user._id',
       },
     },
   ]);
 
-  rows.sort((a, b) => b.score - a.score || b.solved - a.solved || displayName(a).localeCompare(displayName(b)));
+  rows.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.timeMs - b.timeMs ||
+      b.solved - a.solved ||
+      displayName(a).localeCompare(displayName(b))
+  );
   rankRows(rows);
   return rows;
 }
@@ -208,6 +219,7 @@ async function buildLeaderboard({ period, utcOffsetMin = 0, viewerPlayerId, only
     name: displayName(row),
     score: row.score,
     solved: row.solved,
+    timeMs: row.timeMs,
     isYou: viewerId !== null && String(row.playerId) === viewerId,
   });
   const mine = rows.find((row) => viewerId !== null && String(row.playerId) === viewerId);
@@ -229,7 +241,7 @@ async function syncScoreHistory() {
     (await ScoreEvent.distinct('puzzle', { reason: 'puzzle' })).map((id) => String(id))
   );
   const finished = await Puzzle.find({ status: 'completed' })
-    .select('player xpAwarded completedAt')
+    .select('player xpAwarded completedAt elapsedMs')
     .lean();
 
   let added = 0;
@@ -241,12 +253,30 @@ async function syncScoreHistory() {
         puzzle: p._id,
         reason: 'puzzle',
         delta: p.xpAwarded || 0,
+        elapsedMs: p.elapsedMs || 0,
         createdAt: p.completedAt || new Date(),
       });
       added++;
     } catch (err) {
       if (!isDuplicateKey(err)) throw err;
     }
+  }
+
+  // Rows from before solve times were stored get their time from the puzzle.
+  const unfilled = await ScoreEvent.find({ reason: 'puzzle', elapsedMs: null }).select('puzzle').lean();
+  if (unfilled.length) {
+    const puzzles = await Puzzle.find({ _id: { $in: unfilled.map((u) => u.puzzle) } })
+      .select('elapsedMs')
+      .lean();
+    const timeBy = new Map(puzzles.map((p) => [String(p._id), p.elapsedMs || 0]));
+    await ScoreEvent.bulkWrite(
+      unfilled.map((u) => ({
+        updateOne: {
+          filter: { _id: u._id },
+          update: { $set: { elapsedMs: timeBy.get(String(u.puzzle)) || 0 } },
+        },
+      }))
+    );
   }
 
   const totals = await ScoreEvent.aggregate([

@@ -13,6 +13,8 @@ const scoreEventSchema = new mongoose.Schema({
   hints: { type: Number, default: 0 }, // how many hints this row covers
   points: { type: Number, default: 0 }, // hint points this row covers (positive number)
   delta: { type: Number, required: true }, // points added (+) or taken away (-)
+  // For a solved puzzle: how long it took, in ms. Breaks ties on the leaderboard. Null = not yet filled in.
+  elapsedMs: { type: Number, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

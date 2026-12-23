@@ -246,6 +246,16 @@ class DailyStatus {
 }
 
 /// One row on the leaderboard.
+/// "1:05" or "1:02:03": a readable time for a number of milliseconds.
+String formatDuration(int ms) {
+  final total = ms ~/ 1000;
+  final h = total ~/ 3600;
+  final m = (total % 3600) ~/ 60;
+  final s = total % 60;
+  final ss = s.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
+}
+
 class LeaderboardEntry {
   LeaderboardEntry({
     required this.rank,
@@ -253,6 +263,7 @@ class LeaderboardEntry {
     required this.score,
     required this.solved,
     required this.isYou,
+    this.timeMs = 0,
     this.userId,
   });
 
@@ -261,6 +272,9 @@ class LeaderboardEntry {
   final int score;
   final int solved;
   final bool isYou;
+
+  /// Total time spent solving in the period. Breaks ties: less time ranks higher.
+  final int timeMs;
 
   /// The account id, used to open that player's profile.
   final String? userId;
@@ -271,6 +285,7 @@ class LeaderboardEntry {
         score: (j['score'] as num).toInt(),
         solved: (j['solved'] as num).toInt(),
         isYou: j['isYou'] == true,
+        timeMs: (j['timeMs'] as num?)?.toInt() ?? 0,
         userId: j['userId'] as String?,
       );
 }
