@@ -67,6 +67,11 @@ puzzled/
 - **Fair play**: a speed bonus can not exceed the real time since the puzzle was started. Phone results
   are checked: no faster than 300 ms per move, and at most 30 results and 3,000 points per account in
   any 24 hours. These limits make cheating harder but do not stop a determined person with a modified app.
+- **Rate limits**: sign-in and sign-up allow 60 requests a minute per IP address. Sync, hints and
+  puzzle requests allow 240 a minute per player (or per IP for anonymous requests). Going over returns
+  HTTP 429 with a `Retry-After` header. The API trusts one proxy hop (`trust proxy`), which Render uses.
+- **Hint shapes**: the tile to move has a dashed yellow outline and the destination has a solid mint
+  outline with a dot, so hints do not rely on colour alone.
 - **Score and leaderboard**: a solved puzzle adds its XP reward to your score, and each hint takes away
   20 points. Logged-in players can open *Leaderboard* (trophy icon on the home screen, or in Account) to
   see the top 50 by score for **this week**, **this month** or **all time**, plus their own rank. Weeks

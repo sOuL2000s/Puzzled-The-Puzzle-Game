@@ -101,7 +101,7 @@ router.post('/', requirePlayer, async (req, res, next) => {
       {
         $match: {
           player: player._id,
-          clientId: { $type: 'string' },
+          synced: true,
           status: 'completed',
           createdAt: { $gte: dayStart },
         },
@@ -136,6 +136,7 @@ router.post('/', requirePlayer, async (req, res, next) => {
         doc = await Puzzle.create({
           player: player._id,
           clientId: item.clientId,
+          synced: true,
           imageId: item.imageId,
           imageUrl: item.imageUrl,
           level: player.level,

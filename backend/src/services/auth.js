@@ -5,6 +5,7 @@ const Player = require('../models/Player');
 const Puzzle = require('../models/Puzzle');
 const ScoreEvent = require('../models/ScoreEvent');
 const { applyXp } = require('./puzzle');
+const { clearRankingCache } = require('./scoring');
 
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const GUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
@@ -135,6 +136,7 @@ async function mergeGuestIntoAccount(accountPlayer, guestId) {
   accountPlayer.bestDailyStreak = bestDailyStreak;
   await Player.deleteOne({ _id: guest._id });
   await recomputeStats(accountPlayer);
+  clearRankingCache();
   return true;
 }
 

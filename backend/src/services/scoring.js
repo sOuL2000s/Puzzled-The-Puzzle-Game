@@ -9,6 +9,15 @@ const { hintCost } = require('./puzzle');
 const PERIODS = ['week', 'month', 'all'];
 const LIST_SIZE = 50;
 
+// The ranking for a period is shared by everyone, so it is worked out once and reused for a short
+// while. Any change to scores clears it straight away, so players see their points at once.
+const CACHE_MS = 60 * 1000;
+const rankingCache = new Map();
+
+function clearRankingCache() {
+  rankingCache.clear();
+}
+
 function isDuplicateKey(err) {
   return Boolean(err) && err.code === 11000;
 }
@@ -29,6 +38,7 @@ async function recordPuzzleScore(player, puzzle, points, when) {
     throw err;
   }
   player.score = (player.score || 0) + points;
+  clearRankingCache();
   return true;
 }
 
@@ -46,6 +56,7 @@ async function recordServerHint(player, puzzle, level, when) {
     createdAt: when || new Date(),
   });
   player.score = (player.score || 0) - points;
+  clearRankingCache();
   return points;
 }
 
@@ -77,6 +88,7 @@ async function recordPhoneHints(player, clientId, hints, points, when) {
     });
     player.score = (player.score || 0) + delta;
   }
+  clearRankingCache();
   return 'applied';
 }
 
@@ -119,8 +131,17 @@ function displayName(row) {
   return name || `Solver #${String(row.userId).slice(-4)}`;
 }
 
-// Leaderboard for one period. Only account holders are ranked; guest devices are left out.
-async function buildLeaderboard({ period, utcOffsetMin = 0, viewerPlayerId, now = new Date() }) {
+// Everyone's ranked rows for a period, best first. Cached as described above.
+async function rankedRows(period, utcOffsetMin, now) {
+  const key = `${period}|${utcOffsetMin}`;
+  const hit = rankingCache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.rows;
+  const rows = await queryRankedRows(period, utcOffsetMin, now);
+  rankingCache.set(key, { at: Date.now(), rows });
+  return rows;
+}
+
+async function queryRankedRows(period, utcOffsetMin, now) {
   const start = periodStart(period, utcOffsetMin, now);
   const match = start ? { createdAt: { $gte: start } } : {};
 
@@ -166,6 +187,13 @@ async function buildLeaderboard({ period, utcOffsetMin = 0, viewerPlayerId, now 
 
   rows.sort((a, b) => b.score - a.score || b.solved - a.solved || displayName(a).localeCompare(displayName(b)));
   rankRows(rows);
+  return rows;
+}
+
+// Leaderboard for one period. Only account holders are ranked; guest devices are left out.
+async function buildLeaderboard({ period, utcOffsetMin = 0, viewerPlayerId, now = new Date() }) {
+  const start = periodStart(period, utcOffsetMin, now);
+  const rows = (await rankedRows(period, utcOffsetMin, now)).map((r) => ({ ...r }));
 
   const viewerId = viewerPlayerId ? String(viewerPlayerId) : null;
   const toEntry = (row) => ({
@@ -240,5 +268,6 @@ module.exports = {
   periodStart,
   rankRows,
   buildLeaderboard,
+  clearRankingCache,
   syncScoreHistory,
 };

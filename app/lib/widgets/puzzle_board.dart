@@ -137,22 +137,53 @@ class _BoardPainter extends CustomPainter {
     if (selected != null) {
       _outline(canvas, cell, selected!, highlight);
     }
-    // The hint: yellow on the tile to move, mint where it belongs (level 2 only).
-    if (hintFrom != null) _outline(canvas, cell, hintFrom!, kSun);
-    if (hintTo != null) _outline(canvas, cell, hintTo!, kMint);
+    // The hint. Shape as well as colour, so it reads for colour-blind players:
+    // the tile to move has a dashed outline; where it belongs has a solid outline and a centre dot.
+    if (hintFrom != null) _dashedOutline(canvas, cell, hintFrom!, kSun);
+    if (hintTo != null) {
+      _outline(canvas, cell, hintTo!, kMint);
+      final r = _cellRect(cell, hintTo!).center;
+      canvas.drawCircle(r, cell * 0.08, Paint()..color = kMint);
+    }
+  }
+
+  Rect _cellRect(double cell, int slot) {
+    final sr = slot ~/ n;
+    final sc = slot % n;
+    return Rect.fromLTWH(sc * cell, sr * cell, cell, cell).deflate(3);
   }
 
   void _outline(Canvas canvas, double cell, int slot, Color color) {
-    final sr = slot ~/ n;
-    final sc = slot % n;
-    final rect = Rect.fromLTWH(sc * cell, sr * cell, cell, cell).deflate(3);
     canvas.drawRect(
-      rect,
+      _cellRect(cell, slot),
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5,
     );
+  }
+
+  void _dashedOutline(Canvas canvas, double cell, int slot, Color color) {
+    final rect = _cellRect(cell, slot);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5;
+    final corners = [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft, rect.topLeft];
+    const dash = 9.0;
+    const gap = 6.0;
+    for (var i = 0; i < 4; i++) {
+      final a = corners[i];
+      final b = corners[i + 1];
+      final length = (b - a).distance;
+      final dir = (b - a) / length;
+      var along = 0.0;
+      while (along < length) {
+        final end = math.min(along + dash, length);
+        canvas.drawLine(a + dir * along, a + dir * end, paint);
+        along += dash + gap;
+      }
+    }
   }
 
   @override

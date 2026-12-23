@@ -31,6 +31,8 @@ const puzzleSchema = new mongoose.Schema(
     // Set for puzzles finished offline on a phone. The phone's own id makes
     // re-sending the same result harmless (it is only counted once).
     clientId: { type: String },
+    // True for results that came from a phone's offline queue (counted against the daily sync limit).
+    synced: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

@@ -1,5 +1,7 @@
 // Game rules: grid size per level, shuffling, validation, XP, level-ups, hints and scores.
 
+const { dateKey, effectiveStreak } = require('./daily');
+
 // Points taken away for each hint. Level 1 only marks the tile to move; level 2 also shows where it goes.
 // Keep in step with kHintCosts in app/lib/game_rules.dart.
 const HINT_COSTS = { 1: 10, 2: 20 };
@@ -81,7 +83,7 @@ function publicPlayer(p) {
     puzzlesSolved: p.puzzlesSolved,
     totalMoves: p.totalMoves,
     score: p.score || 0,
-    dailyStreak: p.dailyStreak || 0,
+    dailyStreak: effectiveStreak(p, dateKey()),
   };
 }
 
