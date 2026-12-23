@@ -80,4 +80,7 @@ class Session {
   }
 
   Future<void> dismissExpiredNotice() => _prefs.remove(_expiredKey);
+
+  /// Keeps the name shown on the home screen in step after it is changed on the profile.
+  Future<void> setName(String newName) => _prefs.setString(_nameKey, newName);
 }

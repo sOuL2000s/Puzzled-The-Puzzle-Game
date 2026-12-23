@@ -191,13 +191,20 @@ async function queryRankedRows(period, utcOffsetMin, now) {
 }
 
 // Leaderboard for one period. Only account holders are ranked; guest devices are left out.
-async function buildLeaderboard({ period, utcOffsetMin = 0, viewerPlayerId, now = new Date() }) {
+// `onlyPlayerIds` limits the board to those players (used for the friends board). Ranks are then
+// worked out among them only.
+async function buildLeaderboard({ period, utcOffsetMin = 0, viewerPlayerId, onlyPlayerIds, now = new Date() }) {
   const start = periodStart(period, utcOffsetMin, now);
-  const rows = (await rankedRows(period, utcOffsetMin, now)).map((r) => ({ ...r }));
+  let rows = (await rankedRows(period, utcOffsetMin, now)).map((r) => ({ ...r }));
+  if (onlyPlayerIds) {
+    const allowed = new Set(onlyPlayerIds.map((id) => String(id)));
+    rows = rankRows(rows.filter((r) => allowed.has(String(r.playerId))));
+  }
 
   const viewerId = viewerPlayerId ? String(viewerPlayerId) : null;
   const toEntry = (row) => ({
     rank: row.rank,
+    userId: String(row.userId),
     name: displayName(row),
     score: row.score,
     solved: row.solved,
@@ -269,5 +276,6 @@ module.exports = {
   rankRows,
   buildLeaderboard,
   clearRankingCache,
+  displayName,
   syncScoreHistory,
 };

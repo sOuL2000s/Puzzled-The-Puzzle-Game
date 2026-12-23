@@ -10,7 +10,9 @@ import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/update_dialog.dart';
 import 'auth_screen.dart';
+import 'friends_screen.dart';
 import 'leaderboard_screen.dart';
+import 'profile_screen.dart';
 import 'splash_screen.dart';
 
 class AccountScreen extends StatefulWidget {
@@ -270,6 +272,30 @@ class _AccountScreenState extends State<AccountScreen> {
                             padding: EdgeInsets.zero,
                             child: Column(
                               children: [
+                                if (loggedIn) ...[
+                                  ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                                    leading: const Icon(Icons.person_rounded),
+                                    title: const Text('My profile'),
+                                    subtitle: const Text('Your level, badges and name'),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
+                                    ),
+                                  ),
+                                  const Divider(height: 1, indent: 20, endIndent: 20),
+                                  ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                                    leading: const Icon(Icons.group_rounded),
+                                    title: const Text('Friends'),
+                                    subtitle: const Text('Add friends with a code, and see their scores'),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(builder: (_) => const FriendsScreen()),
+                                    ),
+                                  ),
+                                  const Divider(height: 1, indent: 20, endIndent: 20),
+                                ],
                                 ListTile(
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
                                   leading: const Icon(Icons.emoji_events_rounded),

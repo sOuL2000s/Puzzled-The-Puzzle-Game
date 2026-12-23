@@ -253,6 +253,7 @@ class LeaderboardEntry {
     required this.score,
     required this.solved,
     required this.isYou,
+    this.userId,
   });
 
   final int rank;
@@ -261,12 +262,108 @@ class LeaderboardEntry {
   final int solved;
   final bool isYou;
 
+  /// The account id, used to open that player's profile.
+  final String? userId;
+
   factory LeaderboardEntry.fromJson(Map<String, dynamic> j) => LeaderboardEntry(
         rank: (j['rank'] as num).toInt(),
         name: j['name'] as String,
         score: (j['score'] as num).toInt(),
         solved: (j['solved'] as num).toInt(),
         isYou: j['isYou'] == true,
+        userId: j['userId'] as String?,
+      );
+}
+
+/// A friend, or someone waiting for an answer, as shown in the friends list.
+class FriendSummary {
+  FriendSummary({required this.id, required this.name, required this.level, required this.score});
+
+  final String id;
+  final String name;
+  final int level;
+  final int score;
+
+  factory FriendSummary.fromJson(Map<String, dynamic> j) => FriendSummary(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        level: (j['level'] as num?)?.toInt() ?? 1,
+        score: (j['score'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class FriendsData {
+  FriendsData({required this.code, required this.friends, required this.incoming, required this.outgoing});
+
+  final String code;
+  final List<FriendSummary> friends;
+  final List<FriendSummary> incoming;
+  final List<FriendSummary> outgoing;
+
+  factory FriendsData.fromJson(Map<String, dynamic> j) {
+    List<FriendSummary> list(String key) => (j[key] as List? ?? const [])
+        .map((e) => FriendSummary.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return FriendsData(
+      code: j['code'] as String,
+      friends: list('friends'),
+      incoming: list('incoming'),
+      outgoing: list('outgoing'),
+    );
+  }
+}
+
+class BadgeInfo {
+  BadgeInfo({required this.id, required this.title, required this.description, required this.earned});
+
+  final String id;
+  final String title;
+  final String description;
+  final bool earned;
+
+  factory BadgeInfo.fromJson(Map<String, dynamic> j) => BadgeInfo(
+        id: j['id'] as String,
+        title: j['title'] as String,
+        description: j['description'] as String,
+        earned: j['earned'] == true,
+      );
+}
+
+/// A public profile. [relation] is self, friend, incoming, outgoing or none.
+class ProfileInfo {
+  ProfileInfo({
+    required this.id,
+    required this.name,
+    required this.level,
+    required this.puzzlesSolved,
+    required this.score,
+    required this.bestDailyStreak,
+    required this.relation,
+    required this.badges,
+  });
+
+  final String id;
+  final String name;
+  final int level;
+  final int puzzlesSolved;
+  final int score;
+  final int bestDailyStreak;
+  final String relation;
+  final List<BadgeInfo> badges;
+
+  bool get isSelf => relation == 'self';
+
+  factory ProfileInfo.fromJson(Map<String, dynamic> j) => ProfileInfo(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        level: (j['level'] as num).toInt(),
+        puzzlesSolved: (j['puzzlesSolved'] as num).toInt(),
+        score: (j['score'] as num).toInt(),
+        bestDailyStreak: (j['bestDailyStreak'] as num?)?.toInt() ?? 0,
+        relation: j['relation'] as String,
+        badges: (j['badges'] as List? ?? const [])
+            .map((e) => BadgeInfo.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 

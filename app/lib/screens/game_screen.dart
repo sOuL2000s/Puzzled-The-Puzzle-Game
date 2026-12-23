@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../game_rules.dart';
@@ -12,6 +14,7 @@ import '../repository/game_repository.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/puzzle_board.dart';
+import '../widgets/share_card.dart';
 
 const _winLines = [
   'The tiles bow to you.',
@@ -45,6 +48,7 @@ class _GameScreenState extends State<GameScreen> {
   final Stopwatch _watch = Stopwatch();
   int _baseElapsed = 0;
   int _movesSinceSave = 0;
+  final GlobalKey _shareKey = GlobalKey(); // the win card, captured when shared
   int? _hintFrom; // slot of the tile the hint suggests moving
   int? _hintTo; // slot where that tile belongs
 
@@ -275,6 +279,30 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  /// Captures the win card and opens the share sheet with it as a PNG.
+  Future<void> _shareResult() async {
+    final boundary = _shareKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return;
+    try {
+      final image = await boundary.toImage(pixelRatio: 3);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) return;
+      final file = XFile.fromData(
+        data.buffer.asUint8List(),
+        mimeType: 'image/png',
+        name: 'puzzled-solve.png',
+      );
+      await SharePlus.instance.share(
+        ShareParams(files: [file], text: 'I solved a Puzzled picture. Can you beat my time?'),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't share the card on this device.")),
+      );
+    }
+  }
+
   Future<bool?> _showWin(CompletionResult r, Puzzle p) {
     final String? saveNote;
     if (!r.pendingSync) {
@@ -306,6 +334,20 @@ class _GameScreenState extends State<GameScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_bytes != null) ...[
+              RepaintBoundary(
+                key: _shareKey,
+                child: ShareCard(
+                  picture: _bytes!,
+                  gridSize: p.gridSize,
+                  elapsedMs: p.elapsedMs,
+                  moves: p.moves,
+                  points: r.xpAwarded - p.hintPoints,
+                  attribution: p.attribution,
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             Text(quip, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
             const SizedBox(height: 16),
             Text(
@@ -344,6 +386,11 @@ class _GameScreenState extends State<GameScreen> {
           ],
         ),
         actions: [
+          TextButton.icon(
+            onPressed: _shareResult,
+            icon: const Icon(Icons.share_rounded),
+            label: const Text('Share'),
+          ),
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Home')),
           if (!p.isDaily)
             FilledButton(

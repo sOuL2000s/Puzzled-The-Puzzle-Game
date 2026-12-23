@@ -7,6 +7,8 @@ import '../session.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
 import 'auth_screen.dart';
+import 'friends_screen.dart';
+import 'profile_screen.dart';
 
 const _periods = <(String, String)>[
   ('week', 'This week'),
@@ -25,6 +27,7 @@ class LeaderboardScreen extends StatefulWidget {
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
   final ApiClient _api = ApiClient();
   String _period = 'week';
+  bool _friendsOnly = false;
   Leaderboard? _board;
   String? _error;
   bool _loading = false;
@@ -43,7 +46,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       _error = null;
     });
     try {
-      final board = await _api.leaderboard(period: _period);
+      final board = await _api.leaderboard(period: _period, friendsOnly: _friendsOnly);
       if (!mounted || request != _latestRequest) return;
       setState(() => _board = board);
     } catch (e) {
@@ -127,6 +130,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     );
   }
 
+  void _openProfile(LeaderboardEntry e) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => ProfileScreen(userId: e.isYou ? null : e.userId)),
+    );
+  }
+
   Widget _row(ThemeData theme, LeaderboardEntry e) {
     final medal = switch (e.rank) {
       1 => '🥇',
@@ -136,7 +146,12 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Container(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => _openProfile(e),
+          child: Ink(
         decoration: BoxDecoration(
           color: e.isYou ? theme.colorScheme.primaryContainer : theme.colorScheme.surface.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(18),
@@ -145,6 +160,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
             width: e.isYou ? 2 : 1,
           ),
         ),
+        child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
@@ -178,6 +194,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
               style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, color: kViolet),
             ),
           ],
+        ),
+        ),
+          ),
         ),
       ),
     );
@@ -226,7 +245,22 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     final loggedIn = Session.current.isLoggedIn;
 
     return BrandScaffold(
-      appBar: AppBar(title: const Text('Leaderboard')),
+      appBar: AppBar(
+        title: const Text('Leaderboard'),
+        actions: [
+          if (loggedIn)
+            IconButton(
+              tooltip: 'Friends',
+              icon: const Icon(Icons.group_rounded),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const FriendsScreen()),
+              ).then((_) {
+                if (mounted) _load();
+              }),
+            ),
+        ],
+      ),
       body: BrandBackground(
         child: SafeArea(
           child: loggedIn
@@ -247,6 +281,23 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                               onSelectionChanged: (choice) {
                                 setState(() {
                                   _period = choice.first;
+                                  _board = null;
+                                });
+                                _load();
+                              },
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: SegmentedButton<bool>(
+                              segments: const [
+                                ButtonSegment(value: false, label: Text('Everyone'), icon: Icon(Icons.public_rounded)),
+                                ButtonSegment(value: true, label: Text('Friends'), icon: Icon(Icons.group_rounded)),
+                              ],
+                              selected: {_friendsOnly},
+                              onSelectionChanged: (choice) {
+                                setState(() {
+                                  _friendsOnly = choice.first;
                                   _board = null;
                                 });
                                 _load();

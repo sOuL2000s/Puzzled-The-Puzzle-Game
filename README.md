@@ -67,6 +67,16 @@ puzzled/
 - **Fair play**: a speed bonus can not exceed the real time since the puzzle was started. Phone results
   are checked: no faster than 300 ms per move, and at most 30 results and 3,000 points per account in
   any 24 hours. These limits make cheating harder but do not stop a determined person with a modified app.
+- **Friends**: every account has an 8-character friend code (*Account → Friends*). Type someone's code
+  to send a request; if they already asked you, it is accepted straight away. Requests can also be sent
+  from a profile. Removing a friend removes both sides.
+- **Friends leaderboard**: on the leaderboard, *Friends* shows only you and your accepted friends, ranked
+  among yourselves, for the same periods.
+- **Profiles and badges**: each profile shows level, solved count, score, best daily streak and badges
+  (First solve, Clean solve, Speedster, Big board, Seven-day streak, Centurion, Level 10). Profiles never
+  show an email address. You can change your own name, which updates the leaderboard.
+- **Share cards**: after a solve, *Share* turns the win card (picture, time, moves, points and credit)
+  into a PNG for the system share sheet.
 - **Rate limits**: sign-in and sign-up allow 60 requests a minute per IP address. Sync, hints and
   puzzle requests allow 240 a minute per player (or per IP for anonymous requests). Going over returns
   HTTP 429 with a `Retry-After` header. The API trusts one proxy hop (`trust proxy`), which Render uses.
@@ -109,6 +119,13 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 | POST | `/api/puzzles/:id/complete` | submit a solved board, award XP and score, level up |
 | POST | `/api/puzzles/:id/hint` | use a hint: level 1 takes 10 points and marks the tile, level 2 takes 20 points and also marks the spot. Body: `tiles`, `moves`, `elapsedMs`, `level` |
 | GET | `/api/daily` | today's daily challenge status and streak |
+| GET | `/api/friends` | my friend code, friends, and requests waiting either way |
+| POST | `/api/friends/request` | send a request by `{code}` or `{userId}` (accepted at once if they had already asked) |
+| POST | `/api/friends/:userId/accept` | accept a request |
+| DELETE | `/api/friends/:userId` | remove a friend, decline a request, or cancel one you sent |
+| GET | `/api/profile/me`, `/api/profile/:userId` | a public profile with badges (no email address) |
+| PATCH | `/api/profile/me` | change your name (`{name}`) |
+| GET | `/api/leaderboard?scope=friends` | the leaderboard for you and your friends only |
 | POST | `/api/daily/start` | start or carry on with today's daily challenge (one per day; 409 once finished) |
 | GET | `/api/leaderboard?period=week\|month\|all&utcOffset=330` | top 50 account holders by score, plus the caller's own rank (needs an account) |
 | GET | `/api/puzzles/history` | last 50 completed puzzles |

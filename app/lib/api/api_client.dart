@@ -179,11 +179,50 @@ class ApiClient {
   }
 
   /// Leaderboard for [period] ('week', 'month' or 'all'). The server reckons weeks and months
-  /// in this phone's time zone, so the UTC offset is sent too. Logged-in accounts only.
-  Future<Leaderboard> leaderboard({required String period}) async {
+  /// in this phone's time zone, so the UTC offset is sent too. [friendsOnly] limits it to you and
+  /// your friends. Logged-in accounts only.
+  Future<Leaderboard> leaderboard({required String period, bool friendsOnly = false}) async {
     final offset = DateTime.now().timeZoneOffset.inMinutes;
-    final j = await _send('GET', '/leaderboard?period=$period&utcOffset=$offset');
+    final scope = friendsOnly ? '&scope=friends' : '';
+    final j = await _send('GET', '/leaderboard?period=$period&utcOffset=$offset$scope');
     return Leaderboard.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// My friend code, my friends, and requests waiting either way.
+  Future<FriendsData> friends() async {
+    final j = await _send('GET', '/friends');
+    return FriendsData.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Asks someone to be a friend, by their friend code or by their account id.
+  /// Returns 'pending', or 'accepted' when they had already asked you.
+  Future<String> requestFriend({String? code, String? userId}) async {
+    final j = await _send('POST', '/friends/request', body: {
+      if (code != null) 'code': code,
+      if (userId != null) 'userId': userId,
+    }) as Map<String, dynamic>;
+    return j['status'] as String;
+  }
+
+  Future<void> acceptFriend(String userId) async {
+    await _send('POST', '/friends/$userId/accept');
+  }
+
+  /// Removes a friend, declines a request, or cancels one you sent.
+  Future<void> removeFriend(String userId) async {
+    await _send('DELETE', '/friends/$userId');
+  }
+
+  /// A public profile. Pass null for your own.
+  Future<ProfileInfo> profile([String? userId]) async {
+    final j = await _send('GET', '/profile/${userId ?? 'me'}');
+    return ProfileInfo.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Changes the name shown to friends and on the leaderboard.
+  Future<ProfileInfo> renameMe(String name) async {
+    final j = await _send('PATCH', '/profile/me', body: {'name': name});
+    return ProfileInfo.fromJson(j as Map<String, dynamic>);
   }
 
   /// The whole backup, as a JSON map.
