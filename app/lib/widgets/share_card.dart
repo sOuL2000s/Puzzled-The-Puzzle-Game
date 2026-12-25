@@ -26,41 +26,36 @@ class ShareCard extends StatelessWidget {
   final int points;
   final Attribution? attribution;
 
-  String get _time {
-    final seconds = elapsedMs ~/ 1000;
-    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final credit = attribution;
     final sign = points > 0 ? '+' : '';
     return Container(
-      width: 320,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [kViolet, Color(0xFF9B6BFF), kCoral],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
+        gradient: kBrandGradient,
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
-              Text('🧩', style: TextStyle(fontSize: 22)),
-              SizedBox(width: 8),
-              Text(
+              const Text('🧩', style: TextStyle(fontSize: 18)),
+              const SizedBox(width: 6),
+              const Text(
                 'Puzzled',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20),
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17),
+              ),
+              const Spacer(),
+              Text(
+                '$gridSize × $gridSize',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: AspectRatio(
@@ -68,26 +63,26 @@ class ShareCard extends StatelessWidget {
               child: Image.memory(picture, fit: BoxFit.cover),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
-            'Solved in $_time',
+            'Solved in ${formatDuration(elapsedMs)}',
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22),
           ),
           const SizedBox(height: 4),
           Text(
-            '$gridSize × $gridSize · $moves moves · $sign$points points',
+            '$moves ${moves == 1 ? 'move' : 'moves'} · $sign${formatCount(points)} points',
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
           ),
           if (credit != null && credit.title.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Text(
               'Photo: ${credit.title}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
           ],
         ],

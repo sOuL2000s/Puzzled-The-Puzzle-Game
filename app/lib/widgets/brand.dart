@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// Soft gradient with floating colour blobs. Every screen sits on top of it.
+/// Soft gradient with a glow of colour in the corners. Every screen sits on top of it.
+/// Safe to nest: only the outermost one paints, so the glow never starts again part-way down a screen.
 class BrandBackground extends StatelessWidget {
   const BrandBackground({super.key, required this.child});
 
@@ -12,51 +13,61 @@ class BrandBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.findAncestorWidgetOfExactType<BrandBackground>() != null) return child;
+
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final top = dark ? const Color(0xFF1C1842) : const Color(0xFFEFEBFF);
-    final bottom = dark ? const Color(0xFF0C0B20) : const Color(0xFFFFFFFF);
     return Stack(
       children: [
         Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [top, bottom],
-              ),
-            ),
-          ),
+          child: RepaintBoundary(child: CustomPaint(painter: _BackdropPainter(dark: dark))),
         ),
-        Positioned(top: -90, right: -70, child: _Blob(kCoral, dark ? 0.20 : 0.24, 280)),
-        Positioned(bottom: -110, left: -90, child: _Blob(kMint, dark ? 0.16 : 0.20, 320)),
-        Positioned(top: 140, left: -50, child: _Blob(kSun, dark ? 0.12 : 0.18, 170)),
         Positioned.fill(child: child),
       ],
     );
   }
 }
 
-class _Blob extends StatelessWidget {
-  const _Blob(this.color, this.opacity, this.size);
+class _BackdropPainter extends CustomPainter {
+  const _BackdropPainter({required this.dark});
 
-  final Color color;
-  final double opacity;
-  final double size;
+  final bool dark;
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color.withValues(alpha: opacity),
-        ),
-      ),
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark ? const [Color(0xFF1C1842), Color(0xFF0C0B20)] : const [Color(0xFFEDE9FF), Color(0xFFFBFAFF)],
+        ).createShader(rect),
     );
+
+    // The glows grow with the window, so they look the same on a phone and on a wide monitor.
+    final reach = (size.shortestSide * 0.85).clamp(280.0, 760.0).toDouble();
+    void glow(Offset centre, Color color, double strength) {
+      canvas.drawCircle(
+        centre,
+        reach,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [color.withValues(alpha: strength), color.withValues(alpha: 0)],
+          ).createShader(Rect.fromCircle(center: centre, radius: reach)),
+      );
+    }
+
+    canvas.save();
+    canvas.clipRect(rect);
+    glow(Offset(size.width, 0), kCoral, dark ? 0.22 : 0.26);
+    glow(Offset(0, size.height), kMint, dark ? 0.16 : 0.18);
+    glow(Offset(size.width * 0.35, 0), kSun, dark ? 0.05 : 0.10);
+    canvas.restore();
   }
+
+  @override
+  bool shouldRepaint(_BackdropPainter old) => old.dark != dark;
 }
 
 /// The app icon, with a soft glow underneath.
@@ -108,12 +119,11 @@ class SoftCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: padding,
       decoration: BoxDecoration(
         color: gradient == null ? scheme.surface.withValues(alpha: dark ? 0.78 : 0.94) : null,
         gradient: gradient,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: gradient == null ? 0.6 : 0.0)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: dark ? 0.35 : 0.07),
@@ -122,7 +132,112 @@ class SoftCard extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
+      // The Material lets buttons and rows inside the card show their tap ripple.
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
+/// One figure in a [StatStrip].
+class StatItem {
+  const StatItem({required this.icon, required this.value, required this.label});
+
+  final IconData icon;
+  final String value;
+  final String label;
+}
+
+/// Figures side by side in equal columns. Long numbers shrink to fit and never wrap, so the
+/// strip keeps one height on the narrowest phones.
+class StatStrip extends StatelessWidget {
+  const StatStrip({super.key, required this.items, this.onGradient = false});
+
+  final List<StatItem> items;
+
+  /// White text, for use on top of [kBrandGradient].
+  final bool onGradient;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final strong = onGradient ? Colors.white : scheme.onSurface;
+    final soft = onGradient ? Colors.white.withValues(alpha: 0.85) : scheme.onSurfaceVariant;
+    final accent = onGradient ? kSun : scheme.primary;
+    return Row(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) Container(width: 1, height: 32, color: soft.withValues(alpha: 0.25)),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      children: [
+                        Icon(items[i].icon, size: 18, color: accent),
+                        const SizedBox(width: 5),
+                        Text(
+                          items[i].value,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: strong,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(items[i].label, style: TextStyle(fontSize: 12, color: soft)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A message with a button to try again, for when something could not be loaded.
+class RetryMessage extends StatelessWidget {
+  const RetryMessage({super.key, required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 48, color: theme.colorScheme.primary),
+            const SizedBox(height: 14),
+            Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: 18),
+            FilledButton.tonalIcon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try again'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -181,6 +296,8 @@ class _WittyLineState extends State<WittyLine> {
         widget.lines[_index],
         key: ValueKey<int>(_index),
         textAlign: widget.align,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
         style: widget.style,
       ),
     );

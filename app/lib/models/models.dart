@@ -245,7 +245,17 @@ class DailyStatus {
       );
 }
 
-/// One row on the leaderboard.
+/// "12,840": a whole number with commas, so big scores are easy to read.
+String formatCount(int n) {
+  final digits = n.abs().toString();
+  final out = StringBuffer(n < 0 ? '−' : '');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+    out.write(digits[i]);
+  }
+  return out.toString();
+}
+
 /// "1:05" or "1:02:03": a readable time for a number of milliseconds.
 String formatDuration(int ms) {
   final total = ms ~/ 1000;
@@ -256,6 +266,7 @@ String formatDuration(int ms) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
 }
 
+/// One row on the leaderboard.
 class LeaderboardEntry {
   LeaderboardEntry({
     required this.rank,

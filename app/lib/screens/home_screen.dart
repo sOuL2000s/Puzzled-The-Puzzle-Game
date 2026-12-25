@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,9 +9,9 @@ import '../repository/game_repository.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
-import '../widgets/update_dialog.dart';
 import 'account_screen.dart';
 import 'auth_screen.dart';
+import 'friends_screen.dart';
 import 'game_screen.dart';
 import 'leaderboard_screen.dart';
 import 'splash_screen.dart';
@@ -36,6 +38,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _error;
   DailyStatus? _daily;
   String? _dailyError;
+  Puzzle? _unfinished; // the random puzzle the player can carry on with, if any
   bool _downloading = false;
   int _dlDone = 0;
   int _dlTotal = 0;
@@ -65,14 +68,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _loadDaily() async {
     try {
       final status = await widget.repo.dailyStatus();
-      if (mounted) setState(() { _daily = status; _dailyError = null; });
+      if (mounted)
+        setState(() {
+          _daily = status;
+          _dailyError = null;
+        });
     } catch (e) {
       if (mounted) setState(() => _dailyError = friendlyError(e));
     }
   }
 
+  /// Finds out whether there is a puzzle to carry on with, so the main button can say so.
+  Future<void> _loadUnfinished() async {
+    Puzzle? found;
+    try {
+      found = await widget.repo.resumePuzzle();
+    } catch (_) {
+      // Not worth an error message: the button simply says "Play".
+    }
+    if (mounted) setState(() => _unfinished = found);
+  }
+
   Future<void> _refresh() async {
     _loadDaily();
+    _loadUnfinished();
     try {
       await widget.repo.refresh();
       if (mounted) setState(() => _error = null);
@@ -134,12 +153,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onPressed = failed ? _loadDaily : null;
     } else {
       detail = d.streak > 0
-          ? '🔥 ${d.streak}-day streak · best ${d.bestStreak}'
-          : 'Finish it today to start a streak · best ${d.bestStreak}';
+          ? '${d.streak}-day streak · best ${d.bestStreak}'
+          : d.bestStreak > 0
+              ? 'Finish it today to start a new streak · best ${d.bestStreak}'
+              : 'Finish it today to start a streak';
       final done = d.status == 'completed';
       final inProgress = d.status == 'in_progress';
       buttonText = done
-          ? 'Done for today. See you tomorrow!'
+          ? 'Done! Back tomorrow'
           : inProgress
               ? "Continue today's challenge"
               : "Play today's challenge";
@@ -152,7 +173,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           Row(
             children: [
-              Icon(Icons.wb_sunny_rounded, color: theme.colorScheme.tertiary),
+              const Icon(Icons.wb_sunny_rounded, color: kSun),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -168,8 +189,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 6),
-          Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
-          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (d != null && d.streak > 0) ...[
+                const Icon(Icons.local_fire_department_rounded, size: 18, color: kCoral),
+                const SizedBox(width: 4),
+              ],
+              Expanded(
+                child: Text(
+                  detail,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           FilledButton.tonal(onPressed: onPressed, child: Text(buttonText)),
         ],
       ),
@@ -177,6 +211,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _play({required bool fresh}) async {
+    final current = _unfinished;
+    if (fresh && current != null && current.moves > 0) {
+      if (!await confirmLeavePuzzle(context, current) || !mounted) return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute<void>(builder: (_) => GameScreen(repo: widget.repo, startFresh: fresh)),
@@ -290,61 +328,113 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Level, stats and the main button: everything needed to start playing, in one card.
   Widget _heroCard(ThemeData theme) {
     final p = widget.repo.player;
     final session = Session.current;
-    final double progress =
-        p == null || p.nextLevelXp == 0 ? 0.0 : (p.xp / p.nextLevelXp).clamp(0.0, 1.0).toDouble();
+    final unfinished = _unfinished;
+    final double progress = p == null || p.nextLevelXp == 0 ? 0.0 : (p.xp / p.nextLevelXp).clamp(0.0, 1.0).toDouble();
 
     return SoftCard(
-      padding: const EdgeInsets.all(24),
-      gradient: const LinearGradient(
-        colors: [kViolet, Color(0xFF9B6BFF), kCoral],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
+      padding: const EdgeInsets.all(20),
+      gradient: kBrandGradient,
       child: LayoutBuilder(
         builder: (context, box) {
           // The badge scales with the card, so it stays in proportion on phones and wide screens.
-          final ring = (box.maxWidth * 0.34).clamp(96.0, 132.0).toDouble();
-          return Row(
+          final ring = (box.maxWidth * 0.28).clamp(76.0, 128.0).toDouble();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _LevelRing(
-                size: ring,
-                level: p?.level ?? 1,
-                progress: p == null ? null : progress,
+              Row(
+                children: [
+                  _LevelRing(
+                    size: ring,
+                    level: p?.level ?? 1,
+                    progress: p == null ? null : progress,
+                  ),
+                  SizedBox(width: ring * 0.18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          session.isLoggedIn ? 'Hey, ${session.displayName}!' : 'Ready to puzzle?',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            height: 1.15,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          p == null
+                              ? 'Loading your stats…'
+                              : '${formatCount(math.max(0, p.nextLevelXp - p.xp))} XP to level ${p.level + 1}',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          height: MediaQuery.textScalerOf(context).scale(42),
+                          child: Align(
+                            alignment: Alignment.topLeft,
+                            child: WittyLine(
+                              lines: _playLines,
+                              align: TextAlign.left,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.88),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(width: ring * 0.2),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      session.isLoggedIn ? 'Hey, ${session.displayName}!' : 'Ready to puzzle?',
-                      style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 4),
-                    SizedBox(
-                      height: 40,
-                      child: WittyLine(
-                        lines: _playLines,
-                        align: TextAlign.left,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      p == null ? 'Loading your stats…' : '${p.xp} / ${p.nextLevelXp} XP to level ${p.level + 1}',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      p == null ? '' : '${p.puzzlesSolved} solved · ${p.totalMoves} moves · ${p.score} pts',
-                      style: const TextStyle(color: Colors.white70),
-                    ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: StatStrip(
+                  onGradient: true,
+                  items: [
+                    StatItem(icon: Icons.extension_rounded, value: formatCount(p?.puzzlesSolved ?? 0), label: 'solved'),
+                    StatItem(icon: Icons.touch_app_rounded, value: formatCount(p?.totalMoves ?? 0), label: 'moves'),
+                    StatItem(icon: Icons.stars_rounded, value: formatCount(p?.score ?? 0), label: 'score'),
                   ],
                 ),
               ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => _play(fresh: false),
+                icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                label: Text(unfinished == null ? 'Play' : 'Continue puzzle'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF3A2DB0),
+                  minimumSize: const Size(0, 60),
+                  textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+              // Without a puzzle under way, "Play" already starts a new one.
+              if (unfinished != null) ...[
+                const SizedBox(height: 6),
+                TextButton.icon(
+                  onPressed: () => _play(fresh: true),
+                  icon: const Icon(Icons.shuffle_rounded),
+                  label: const Text('New random puzzle'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 48),
+                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ],
           );
         },
@@ -371,21 +461,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
         if (banner != null) ...[banner, const SizedBox(height: 14)],
         _dailyCard(theme),
-        const SizedBox(height: 14),
-        FilledButton.icon(
-          onPressed: () => _play(fresh: false),
-          icon: const Icon(Icons.play_arrow_rounded, size: 28),
-          label: const Text('Continue / play'),
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 64), textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () => _play(fresh: true),
-          icon: const Icon(Icons.shuffle_rounded),
-          label: const Text('New random puzzle'),
-        ),
+        if (session.isLoggedIn) ...[const SizedBox(height: 16), _socialCard()],
         if (!session.isLoggedIn) ...[
-          const SizedBox(height: 22),
+          const SizedBox(height: 16),
           SoftCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -404,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Your progress is saved only on this device or browser. Uninstalling, reinstalling, clearing browser data or switching browser erases it. Create a free account to keep it safe everywhere.',
+                  'Your progress is saved only here. Uninstalling or clearing browser data erases it. A free account keeps it safe everywhere.',
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 14),
@@ -430,10 +508,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ],
         if (repo.canPlayOffline) ...[
-          const SizedBox(height: 22),
+          const SizedBox(height: 16),
           _offlineCard(theme),
         ],
       ],
+    );
+  }
+
+  /// Shortcuts to the other players, for people with an account.
+  Widget _socialCard() {
+    Widget link(IconData icon, String title, String detail, VoidCallback onTap) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+          leading: Icon(icon),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(detail),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: onTap,
+        );
+    return SoftCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          link(Icons.emoji_events_rounded, 'Leaderboard', 'See where you rank', _openLeaderboard),
+          const Divider(height: 1, indent: 20, endIndent: 20),
+          link(
+            Icons.group_rounded,
+            'Friends',
+            'Share your code and compare scores',
+            () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const FriendsScreen())),
+          ),
+        ],
+      ),
     );
   }
 
@@ -499,21 +604,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final Widget body;
     if (_error != null) {
-      body = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.cloud_off_rounded, size: 56, color: theme.colorScheme.error),
-          const SizedBox(height: 12),
-          Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: theme.colorScheme.error)),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () => Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(builder: (_) => const SplashScreen()),
-            ),
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Try again'),
-          ),
-        ],
+      body = RetryMessage(
+        message: _error!,
+        onRetry: () => Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const SplashScreen()),
+        ),
       );
     } else if (widget.repo.player == null) {
       body = const Padding(
@@ -523,21 +618,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } else {
       body = LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 900;
+          final wide = constraints.maxWidth >= 760;
           final hero = _heroCard(theme);
           final actions = _actionsColumn(theme);
           if (wide) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 5, child: hero),
+                Expanded(child: hero),
                 const SizedBox(width: 24),
-                Expanded(flex: 4, child: actions),
+                Expanded(child: actions),
               ],
             );
           }
           return Column(
-            children: [hero, const SizedBox(height: 18), actions],
+            children: [hero, const SizedBox(height: 16), actions],
           );
         },
       );
@@ -546,28 +641,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Scaffold(
       body: BrandBackground(
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1080),
-                child: Column(
-                  // Stretch so the top bar and the content share the same full width.
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _topBar(theme, initial),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Slide it. Solve it. Brag about it.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          child: LayoutBuilder(
+            builder: (context, view) {
+              // Tablets in portrait get a readable column; wide windows get two columns, centred.
+              final wide = view.maxWidth >= 800 && view.maxWidth > view.maxHeight;
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: wide ? 1040 : 560,
+                      minHeight: wide ? math.max(0, view.maxHeight - 32) : 0,
                     ),
-                    const SizedBox(height: 20),
-                    body,
-                  ],
+                    child: Column(
+                      // Stretch so the top bar and the content share the same full width.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisAlignment: wide ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start,
+                      children: [
+                        _topBar(theme, initial),
+                        const SizedBox(height: 16),
+                        body,
+                        const SizedBox(height: 16),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -577,42 +677,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _topBar(ThemeData theme, String? initial) {
     return Row(
       children: [
-        const AppLogo(size: 44, glow: false),
-        const SizedBox(width: 12),
-        Text(
-          'Puzzled',
-          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 0.5),
+        const AppLogo(size: 40, glow: false),
+        const SizedBox(width: 10),
+        // The name gives way first when a long player name or large text needs the room.
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Puzzled',
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 0.3),
+              ),
+            ),
+          ),
         ),
-        const Spacer(),
         IconButton(
           tooltip: 'Leaderboard',
           onPressed: _openLeaderboard,
           icon: const Icon(Icons.emoji_events_rounded),
         ),
-        IconButton(
-          tooltip: 'Check for updates',
-          onPressed: () => showUpdateCheck(context),
-          icon: const Icon(Icons.system_update_alt_rounded),
-        ),
         const SizedBox(width: 4),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220),
+          constraints: const BoxConstraints(maxWidth: 150),
           child: ActionChip(
-          avatar: CircleAvatar(
-            backgroundColor: theme.colorScheme.primaryContainer,
-            child: initial == null
-                ? Icon(Icons.person_outline_rounded, size: 18, color: theme.colorScheme.onPrimaryContainer)
-                : Text(
-                    initial,
-                    style: TextStyle(fontWeight: FontWeight.w800, color: theme.colorScheme.onPrimaryContainer),
-                  ),
+            tooltip: 'Your account',
+            shape: const StadiumBorder(),
+            backgroundColor: theme.colorScheme.surface.withValues(alpha: 0.8),
+            side: BorderSide(color: theme.colorScheme.outlineVariant),
+            avatar: CircleAvatar(
+              backgroundColor: theme.colorScheme.primaryContainer,
+              child: initial == null
+                  ? Icon(Icons.person_outline_rounded, size: 18, color: theme.colorScheme.onPrimaryContainer)
+                  : Text(
+                      initial,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+            ),
+            label: Text(
+              initial == null ? 'Guest' : Session.current.displayName,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onPressed: _openAccount,
           ),
-          label: Text(
-            initial == null ? 'Log in' : Session.current.displayName,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onPressed: _openAccount,
-        ),
         ),
       ],
     );
@@ -672,12 +783,16 @@ class _LevelRing extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          CircularProgressIndicator(
-            value: progress,
-            strokeWidth: size * 0.09,
-            strokeCap: StrokeCap.round,
-            backgroundColor: Colors.white24,
-            color: kSun,
+          // Without a size of its own the ring shrinks to 36 pixels and the number spills over it.
+          SizedBox.square(
+            dimension: size * 0.91,
+            child: CircularProgressIndicator(
+              value: progress,
+              strokeWidth: size * 0.09,
+              strokeCap: StrokeCap.round,
+              backgroundColor: Colors.white24,
+              color: kSun,
+            ),
           ),
           Padding(
             padding: EdgeInsets.all(size * 0.2),
@@ -689,8 +804,8 @@ class _LevelRing extends StatelessWidget {
                   Text(
                     'LEVEL',
                     style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: size * 0.1,
+                      color: Colors.white,
+                      fontSize: size * 0.11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.2,
                     ),

@@ -20,6 +20,7 @@ class UpdateInfo {
     required this.releaseName,
     required this.pageUrl,
     required this.apkUrl,
+    required this.apkBytes,
     required this.notes,
   });
 
@@ -28,6 +29,7 @@ class UpdateInfo {
   final String releaseName;
   final String pageUrl; // the release page on GitHub
   final String? apkUrl; // direct download of the Android app, if the release has one
+  final int? apkBytes; // its size, used to show progress and to check that all of it arrived
   final String notes;
 
   bool get updateAvailable => compareVersions(latestVersion, currentVersion) > 0;
@@ -81,9 +83,13 @@ class UpdateService {
     final j = jsonDecode(res.body) as Map<String, dynamic>;
     final tag = (j['tag_name'] as String?) ?? '0.0.0';
     String? apk;
+    int? apkBytes;
     for (final a in (j['assets'] as List? ?? const []).cast<Map<String, dynamic>>()) {
       final name = ((a['name'] as String?) ?? '').toLowerCase();
-      if (name.endsWith('.apk')) apk = a['browser_download_url'] as String?;
+      if (name.endsWith('.apk')) {
+        apk = a['browser_download_url'] as String?;
+        apkBytes = (a['size'] as num?)?.toInt();
+      }
     }
 
     return UpdateInfo(
@@ -92,15 +98,16 @@ class UpdateService {
       releaseName: (j['name'] as String?)?.trim().isNotEmpty == true ? j['name'] as String : tag,
       pageUrl: (j['html_url'] as String?) ?? 'https://github.com/$repo/releases',
       apkUrl: apk,
+      apkBytes: apkBytes,
       notes: ((j['body'] as String?) ?? '').trim(),
     );
   }
 
-  /// Android: downloads the APK from GitHub through the browser, then the player taps it to install.
-  /// Other platforms (iOS cannot install an app from a file): opens the release page instead.
-  static Future<bool> openDownload(UpdateInfo info) {
-    final useApk = defaultTargetPlatform == TargetPlatform.android && info.apkUrl != null;
-    final url = useApk ? info.apkUrl! : info.pageUrl;
-    return launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-  }
+  /// Android can install a new version from inside the app. iOS does not allow any app to do that.
+  static bool canInstallInApp(UpdateInfo info) =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android && info.apkUrl != null;
+
+  /// For everything else: shows the release page, on top of the app where the phone supports it.
+  static Future<bool> openReleasePage(UpdateInfo info) =>
+      launchUrl(Uri.parse(info.pageUrl), mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.inAppBrowserView);
 }

@@ -25,6 +25,8 @@ class PuzzledApp extends StatelessWidget {
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: mode,
+        // Large text is respected, up to the point where the game board would no longer fit.
+        builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.35, child: child!),
         home: const SplashScreen(),
       ),
     );

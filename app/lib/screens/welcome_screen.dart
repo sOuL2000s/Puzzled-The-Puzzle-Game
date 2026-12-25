@@ -26,6 +26,7 @@ class WelcomeScreen extends StatelessWidget {
         final theme = Theme.of(dialogContext);
         final bullet = theme.textTheme.bodyMedium;
         return AlertDialog(
+          scrollable: true,
           icon: Icon(Icons.warning_amber_rounded, size: 44, color: theme.colorScheme.tertiary),
           title: const Text('Play as a guest?', textAlign: TextAlign.center),
           content: Column(
@@ -53,7 +54,7 @@ class WelcomeScreen extends StatelessWidget {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('I understand, play as guest'),
+              child: const Text('Play as a guest'),
             ),
           ],
         );
@@ -85,7 +86,7 @@ class WelcomeScreen extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Center(child: AppLogo(size: 96)),
+                    const Center(child: AppLogo(size: 88)),
                     const SizedBox(height: 18),
                     Text(
                       'Welcome to Puzzled!',
@@ -94,7 +95,7 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     SizedBox(
-                      height: 24,
+                      height: MediaQuery.textScalerOf(context).scale(44),
                       child: WittyLine(
                         lines: const [
                           'How do you want to play?',
@@ -106,14 +107,19 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 24),
                     SoftCard(
-                      gradient: const LinearGradient(
-                        colors: [kViolet, Color(0xFF9B6BFF)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
+                      gradient: kBrandGradient,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(color: kSun, borderRadius: BorderRadius.circular(999)),
+                            child: const Text(
+                              'Recommended',
+                              style: TextStyle(color: Color(0xFF3B2C00), fontSize: 12, fontWeight: FontWeight.w800),
+                            ),
+                          ),
                           Row(
                             children: [
                               const Icon(Icons.cloud_sync_rounded, color: Colors.white),
@@ -127,20 +133,19 @@ class WelcomeScreen extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              const Chip(label: Text('Recommended')),
                             ],
                           ),
                           const SizedBox(height: 8),
                           const Text(
                             'Your level, XP and history follow you to every phone and browser. Nothing is lost if you reinstall.',
-                            style: TextStyle(color: Colors.white70),
+                            style: TextStyle(color: Colors.white),
                           ),
                           const SizedBox(height: 16),
                           Row(
                             children: [
                               Expanded(
                                 child: FilledButton(
-                                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: kViolet),
+                                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF3A2DB0)),
                                   onPressed: () => _openAuth(context, signup: true),
                                   child: const Text('Sign up'),
                                 ),

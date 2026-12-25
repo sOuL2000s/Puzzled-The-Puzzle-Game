@@ -52,10 +52,14 @@ puzzled/
 ## Game rules
 
 - **Grid size** grows with level: 3×3 at levels 1–2, 4×4 at 3–4, up to 8×8.
-- **Solving**: tap a tile, then tap another to swap them. Any arrangement is solvable.
+- **Solving**: drag a tile onto another to swap them, or tap one tile and then the other. With a keyboard,
+  use the arrow keys and Enter. Any arrangement is solvable.
+- **Pause**: the pause button stops the clock and covers the tiles. The game also pauses by itself when
+  the app or browser tab goes to the background.
+- **Best times**: the win card shows your fastest time for each board size. These are kept on the device only.
 - **XP**: `grid² × 10`, plus a speed bonus of up to 120 points for solving within two minutes.
 - **Level up**: each level needs `100 × level` XP. Surplus XP carries over.
-- **Hints**: two levels. *Nudge* (**10 points**) marks one tile that is out of place. *Show the move*
+- **Hints**: two levels. under *Hint*, *Nudge* (**10 points**) marks one tile that is out of place. *Show the move*
   (**20 points**) also marks the spot it belongs in. You still make the move. The cost is taken as soon
   as you use a hint. Hints are not limited, but the score can go below zero.
 - **Score breakdown**: the win screen shows the base reward for the board size, the speed bonus, the
@@ -102,6 +106,7 @@ puzzled/
 - **Appearance**: *Account → Appearance* switches between **Light** (the default), **Dark**, and
   **System** (follows the phone or computer). The choice is saved on the device.
 - **Check for updates**: the app asks GitHub for the newest release and downloads it on Android.
+  The download runs inside the app with a progress bar, then Android asks to confirm the install.
   On iOS it opens the release page.
 - **Offline (Android and iOS)**: the phone app plays without internet. Progress and
   finished puzzles are kept on the phone and sent to the server when it is back

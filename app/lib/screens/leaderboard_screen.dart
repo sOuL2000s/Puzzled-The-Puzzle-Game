@@ -58,9 +58,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   }
 
   void _openAuth({required bool signup}) {
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => AuthScreen(startInSignup: signup)))
-        .then((_) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AuthScreen(startInSignup: signup))).then((_) {
       if (!mounted) return;
       setState(() {});
       if (Session.current.isLoggedIn) _load();
@@ -69,13 +67,14 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
 
   Widget _signInPrompt(ThemeData theme) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: SoftCard(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Icon(Icons.emoji_events_rounded, size: 56, color: theme.colorScheme.primary),
                 const SizedBox(height: 16),
@@ -106,12 +105,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     final you = board.you;
     final text = you == null
         ? "You haven't scored in this period yet. Solve a puzzle to get on the board."
-        : 'You are #${you.rank} with ${you.score} points';
+        : 'You are #${you.rank} with ${formatCount(you.score)} points';
     return SoftCard(
       padding: const EdgeInsets.all(16),
-      gradient: you == null
-          ? null
-          : const LinearGradient(colors: [kViolet, kCoral], begin: Alignment.topLeft, end: Alignment.bottomRight),
+      gradient: you == null ? null : kBrandGradient,
       child: Row(
         children: [
           Icon(Icons.person_pin_circle_rounded, color: you == null ? theme.colorScheme.primary : Colors.white),
@@ -152,50 +149,56 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           borderRadius: BorderRadius.circular(18),
           onTap: () => _openProfile(e),
           child: Ink(
-        decoration: BoxDecoration(
-          color: e.isYou ? theme.colorScheme.primaryContainer : theme.colorScheme.surface.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: e.isYou ? theme.colorScheme.primary : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-            width: e.isYou ? 2 : 1,
-          ),
-        ),
-        child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 40,
-              child: Text(
-                medal,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+            decoration: BoxDecoration(
+              color: e.isYou ? theme.colorScheme.primaryContainer : theme.colorScheme.surface.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: e.isYou ? theme.colorScheme.primary : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                width: e.isYou ? 2 : 1,
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              child: Row(
                 children: [
-                  Text(
-                    e.isYou ? '${e.name} (you)' : e.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  SizedBox(
+                    width: 36,
+                    child: Text(
+                      medal,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.isYou ? '${e.name} (you)' : e.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          '${e.solved} solved · ${formatDuration(e.timeMs)} total',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   Text(
-                    '${e.solved} solved · ${formatDuration(e.timeMs)} total',
-                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    formatCount(e.score),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: e.isYou ? theme.colorScheme.onPrimaryContainer : theme.colorScheme.primary,
+                    ),
                   ),
                 ],
               ),
             ),
-            Text(
-              '${e.score}',
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, color: kViolet),
-            ),
-          ],
-        ),
-        ),
           ),
         ),
       ),
@@ -205,12 +208,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   Widget _list(ThemeData theme) {
     final board = _board;
     if (_error != null && board == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: theme.colorScheme.error)),
-        ),
-      );
+      return RetryMessage(message: _error!, onRetry: _load);
     }
     if (board == null) {
       return const Center(child: CircularProgressIndicator());
@@ -279,35 +277,45 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                         children: [
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                            child: SegmentedButton<String>(
-                              segments: [
-                                for (final p in _periods) ButtonSegment(value: p.$1, label: Text(p.$2)),
-                              ],
-                              selected: {_period},
-                              onSelectionChanged: (choice) {
-                                setState(() {
-                                  _period = choice.first;
-                                  _board = null;
-                                });
-                                _load();
-                              },
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: SegmentedButton<String>(
+                                showSelectedIcon: false,
+                                segments: [
+                                  for (final p in _periods)
+                                    ButtonSegment(value: p.$1, label: Text(p.$2, maxLines: 1, softWrap: false)),
+                                ],
+                                selected: {_period},
+                                onSelectionChanged: (choice) {
+                                  setState(() {
+                                    _period = choice.first;
+                                    _board = null;
+                                  });
+                                  _load();
+                                },
+                              ),
                             ),
                           ),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                            child: SegmentedButton<bool>(
-                              segments: const [
-                                ButtonSegment(value: false, label: Text('Everyone'), icon: Icon(Icons.public_rounded)),
-                                ButtonSegment(value: true, label: Text('Friends'), icon: Icon(Icons.group_rounded)),
-                              ],
-                              selected: {_friendsOnly},
-                              onSelectionChanged: (choice) {
-                                setState(() {
-                                  _friendsOnly = choice.first;
-                                  _board = null;
-                                });
-                                _load();
-                              },
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: SegmentedButton<bool>(
+                                showSelectedIcon: false,
+                                segments: const [
+                                  ButtonSegment(
+                                      value: false, label: Text('Everyone'), icon: Icon(Icons.public_rounded)),
+                                  ButtonSegment(value: true, label: Text('Friends'), icon: Icon(Icons.group_rounded)),
+                                ],
+                                selected: {_friendsOnly},
+                                onSelectionChanged: (choice) {
+                                  setState(() {
+                                    _friendsOnly = choice.first;
+                                    _board = null;
+                                  });
+                                  _load();
+                                },
+                              ),
                             ),
                           ),
                           if (_loading && _board != null) const LinearProgressIndicator(minHeight: 3),

@@ -3,6 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../api/api_client.dart';
 import '../appearance.dart';
+import '../models/models.dart';
 import '../repository/game_repository.dart';
 import '../services/backup_service.dart';
 import '../session.dart';
@@ -72,7 +73,7 @@ class _AccountScreenState extends State<AccountScreen> {
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          icon: const Text('📦', style: TextStyle(fontSize: 40)),
+          icon: const Icon(Icons.file_upload_outlined, size: 40),
           title: const Text('Backup restored', textAlign: TextAlign.center),
           content: Text(lines.join('\n\n')),
           actions: [
@@ -178,11 +179,7 @@ class _AccountScreenState extends State<AccountScreen> {
                         children: [
                           SoftCard(
                             gradient: loggedIn
-                                ? const LinearGradient(
-                                    colors: [kViolet, Color(0xFF9B6BFF)],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  )
+                                ? kBrandGradient
                                 : null,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,8 +214,10 @@ class _AccountScreenState extends State<AccountScreen> {
                                           ),
                                           Text(
                                             loggedIn ? (session.email ?? '') : 'Guest mode · progress stays on this device',
+                                            maxLines: loggedIn ? 1 : 2,
+                                            overflow: TextOverflow.ellipsis,
                                             style: theme.textTheme.bodyMedium?.copyWith(
-                                              color: loggedIn ? Colors.white70 : theme.colorScheme.onSurfaceVariant,
+                                              color: loggedIn ? Colors.white : theme.colorScheme.onSurfaceVariant,
                                             ),
                                           ),
                                         ],
@@ -238,7 +237,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                       Expanded(
                                         child: FilledButton(
                                           onPressed: () => _signIn(signup: true),
-                                          child: const Text('Create account'),
+                                          child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Create account')),
                                         ),
                                       ),
                                       const SizedBox(width: 12),
@@ -255,16 +254,24 @@ class _AccountScreenState extends State<AccountScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              Expanded(child: _StatTile(icon: Icons.bolt_rounded, value: '${p?.level ?? 1}', label: 'Level')),
-                              const SizedBox(width: 12),
-                              Expanded(child: _StatTile(icon: Icons.extension_rounded, value: '${p?.puzzlesSolved ?? 0}', label: 'Solved')),
-                              const SizedBox(width: 12),
-                              Expanded(child: _StatTile(icon: Icons.touch_app_rounded, value: '${p?.totalMoves ?? 0}', label: 'Moves')),
-                              const SizedBox(width: 12),
-                              Expanded(child: _StatTile(icon: Icons.stars_rounded, value: '${p?.score ?? 0}', label: 'Score')),
-                            ],
+                          SoftCard(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+                            child: StatStrip(
+                              items: [
+                                StatItem(icon: Icons.bolt_rounded, value: '${p?.level ?? 1}', label: 'level'),
+                                StatItem(
+                                  icon: Icons.extension_rounded,
+                                  value: formatCount(p?.puzzlesSolved ?? 0),
+                                  label: 'solved',
+                                ),
+                                StatItem(
+                                  icon: Icons.touch_app_rounded,
+                                  value: formatCount(p?.totalMoves ?? 0),
+                                  label: 'moves',
+                                ),
+                                StatItem(icon: Icons.stars_rounded, value: formatCount(p?.score ?? 0), label: 'score'),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 20),
                           _SectionTitle('Your progress'),
@@ -281,7 +288,9 @@ class _AccountScreenState extends State<AccountScreen> {
                                     onTap: () => Navigator.push(
                                       context,
                                       MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
-                                    ),
+                                    ).then((_) {
+                                      if (mounted) setState(() {}); // the name may have changed
+                                    }),
                                   ),
                                   const Divider(height: 1, indent: 20, endIndent: 20),
                                   ListTile(
@@ -344,6 +353,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                   ),
                                   const SizedBox(height: 14),
                                   SegmentedButton<ThemeMode>(
+                                    showSelectedIcon: false,
                                     segments: const [
                                       ButtonSegment(
                                         value: ThemeMode.light,
@@ -437,30 +447,6 @@ class _SectionTitle extends StatelessWidget {
               letterSpacing: 1.2,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-      ),
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  const _StatTile({required this.icon, required this.value, required this.label});
-
-  final IconData icon;
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SoftCard(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-      child: Column(
-        children: [
-          Icon(icon, color: theme.colorScheme.primary),
-          const SizedBox(height: 6),
-          Text(value, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
-          Text(label, style: theme.textTheme.labelMedium),
-        ],
       ),
     );
   }

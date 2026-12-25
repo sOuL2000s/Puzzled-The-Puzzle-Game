@@ -11,6 +11,7 @@ GitHub Actions generates them automatically (see `.github/workflows/`).
 ```bash
 cd app
 flutter create --platforms=android,ios,web --org com.puzzled --project-name puzzled .
+python3 native/android/apply.py   # Android only: app name, permissions, in-app updater
 flutter pub get
 flutter run -d chrome --dart-define=API_BASE=http://localhost:3000
 ```
@@ -50,7 +51,9 @@ All builds use the repository variable `API_BASE` as the backend URL.
 - `lib/services/backup_service.dart` exports and restores the JSON backup. Restore sends the
   puzzles through `POST /api/sync`, which skips anything already on the account.
 - `lib/services/update_service.dart` reads the latest GitHub release and compares versions.
-  On Android the APK is downloaded through the browser; on iOS the release page opens.
+  On Android the APK is downloaded inside the app (`lib/platform/file_download.dart`) and handed to
+  Android's installer by `native/android/MainActivity.kt`. iOS does not let apps install apps, so the
+  release page opens on top of the app instead.
 - App icon: `assets/icon/app_icon.png` (and the Android adaptive foreground). The pipeline runs
   `dart run flutter_launcher_icons` after `flutter create`, so the icon is applied to Android,
   iOS and the website. To change the icon, replace those PNGs.

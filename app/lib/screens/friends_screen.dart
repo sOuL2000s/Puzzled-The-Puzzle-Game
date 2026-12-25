@@ -5,7 +5,6 @@ import 'package:share_plus/share_plus.dart';
 import '../api/api_client.dart';
 import '../models/models.dart';
 import '../repository/game_repository.dart';
-import '../theme.dart';
 import '../widgets/brand.dart';
 import 'profile_screen.dart';
 
@@ -39,7 +38,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
   Future<void> _load() async {
     try {
       final data = await _api.friends();
-      if (mounted) setState(() { _data = data; _error = null; });
+      if (mounted)
+        setState(() {
+          _data = data;
+          _error = null;
+        });
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     }
@@ -107,36 +110,42 @@ class _FriendsScreenState extends State<FriendsScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SoftCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: EdgeInsets.zero,
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
           onTap: () => _openProfile(f.id),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: theme.colorScheme.primaryContainer,
-                child: Text(
-                  f.name.isEmpty ? '?' : f.name.substring(0, 1).toUpperCase(),
-                  style: TextStyle(fontWeight: FontWeight.w800, color: theme.colorScheme.onPrimaryContainer),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                  child: Text(
+                    f.name.isEmpty ? '?' : f.name.substring(0, 1).toUpperCase(),
+                    style: TextStyle(fontWeight: FontWeight.w800, color: theme.colorScheme.onPrimaryContainer),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(f.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text('Level ${f.level}', style: theme.textTheme.bodySmall),
-                  ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(f.name,
+                          overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text('Level ${f.level}', style: theme.textTheme.bodySmall),
+                    ],
+                  ),
                 ),
-              ),
-              if (showScore)
-                Text(
-                  '${f.score}',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900, color: kViolet),
-                ),
-              ...trailing,
-            ],
+                if (showScore)
+                  Text(
+                    formatCount(f.score),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ...trailing,
+              ],
+            ),
           ),
         ),
       ),
@@ -146,14 +155,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
   Widget _body(ThemeData theme) {
     final d = _data;
     if (d == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: _error != null
-              ? Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: theme.colorScheme.error))
-              : const CircularProgressIndicator(),
-        ),
-      );
+      final error = _error;
+      return error != null
+          ? RetryMessage(message: error, onRetry: _load)
+          : const Center(child: CircularProgressIndicator());
     }
     return RefreshIndicator(
       onRefresh: _load,
@@ -169,10 +174,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 const SizedBox(height: 6),
                 Text('Share it with someone so they can add you.', style: theme.textTheme.bodySmall),
                 const SizedBox(height: 12),
-                SelectableText(
-                  d.code,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SelectableText(
+                    d.code,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900, letterSpacing: 4),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -208,7 +216,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   controller: _codeController,
                   textCapitalization: TextCapitalization.characters,
                   maxLength: 9,
-                  decoration: const InputDecoration(hintText: 'Their friend code'),
+                  decoration: const InputDecoration(hintText: 'Their friend code', counterText: ''),
                   onSubmitted: (_) => _sendRequest(),
                 ),
                 const SizedBox(height: 8),

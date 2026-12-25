@@ -126,7 +126,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                         const SizedBox(height: 6),
                         SizedBox(
-                          height: 24,
+                          height: MediaQuery.textScalerOf(context).scale(44),
                           child: WittyLine(
                             lines: signup
                                 ? const [
@@ -144,6 +144,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                         const SizedBox(height: 22),
                         SegmentedButton<_Mode>(
+                          showSelectedIcon: false,
                           segments: const [
                             ButtonSegment(value: _Mode.login, label: Text('Log in'), icon: Icon(Icons.login_rounded)),
                             ButtonSegment(
@@ -291,7 +292,7 @@ class _Rule extends StatelessWidget {
           Icon(
             ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
             size: 16,
-            color: ok ? kMint : scheme.onSurfaceVariant,
+            color: ok ? scheme.primary : scheme.onSurfaceVariant,
           ),
           const SizedBox(width: 6),
           Text(label, style: Theme.of(context).textTheme.labelMedium),

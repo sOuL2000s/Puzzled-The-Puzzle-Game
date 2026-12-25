@@ -48,7 +48,7 @@ class RemoteGameRepository extends GameRepository {
 
   @override
   Future<Uint8List> imageBytes(Puzzle p) async {
-    final res = await http.get(Uri.parse(p.imageUrl));
+    final res = await http.get(Uri.parse(p.imageUrl)).timeout(const Duration(seconds: 60));
     if (res.statusCode != 200) {
       throw GameException('Image download failed (${res.statusCode}). Check your connection and retry.');
     }

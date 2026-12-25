@@ -149,7 +149,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                     ),
                     const SizedBox(height: 18),
                     SizedBox(
-                      height: 48,
+                      height: MediaQuery.textScalerOf(context).scale(48),
                       child: WittyLine(
                         lines: kIsWeb ? _webLines : _appLines,
                         style: theme.textTheme.bodyMedium,

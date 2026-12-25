@@ -181,56 +181,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final b in buttons) ...[b, const SizedBox(height: 10)]]);
   }
 
-  Widget _stat(ThemeData theme, IconData icon, String value, String label) {
-    return Expanded(
-      child: SoftCard(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-        child: Column(
-          children: [
-            Icon(icon, color: theme.colorScheme.primary),
-            const SizedBox(height: 4),
-            Text(value, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
-            Text(label, style: theme.textTheme.labelSmall),
-          ],
-        ),
-      ),
-    );
-  }
-
+  /// Every badge with what it takes to earn it. One column on narrow phones, two when there is room.
   Widget _badges(ThemeData theme, List<BadgeInfo> badges) {
-    final muted = theme.colorScheme.onSurfaceVariant;
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children: [
-        for (final b in badges)
-          Tooltip(
-            message: '${b.title}: ${b.description}',
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: b.earned ? kViolet.withValues(alpha: 0.16) : theme.colorScheme.surface.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: b.earned ? kViolet : theme.colorScheme.outlineVariant),
+    final scheme = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final columns = box.maxWidth >= 420 ? 2 : 1;
+        const gap = 14.0;
+        final width = (box.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final b in badges)
+              SizedBox(
+                width: width,
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: b.earned ? kSun : scheme.surfaceContainerHighest,
+                      child: Icon(
+                        b.earned ? Icons.workspace_premium_rounded : Icons.lock_outline_rounded,
+                        size: 22,
+                        color: b.earned ? const Color(0xFF4A3600) : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            b.title,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: b.earned ? scheme.onSurface : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            b.description,
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    b.earned ? Icons.workspace_premium_rounded : Icons.lock_outline_rounded,
-                    size: 18,
-                    color: b.earned ? kViolet : muted,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    b.title,
-                    style: TextStyle(fontWeight: FontWeight.w700, color: b.earned ? null : muted),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -243,14 +244,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: BrandBackground(
         child: SafeArea(
           child: p == null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: _error != null
-                        ? Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: theme.colorScheme.error))
-                        : const CircularProgressIndicator(),
-                  ),
-                )
+              ? (_error != null
+                  ? RetryMessage(message: _error!, onRetry: _load)
+                  : const Center(child: CircularProgressIndicator()))
               : Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(20),
@@ -289,14 +285,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              _stat(theme, Icons.extension_rounded, '${p.puzzlesSolved}', 'Solved'),
-                              const SizedBox(width: 10),
-                              _stat(theme, Icons.stars_rounded, '${p.score}', 'Score'),
-                              const SizedBox(width: 10),
-                              _stat(theme, Icons.local_fire_department_rounded, '${p.bestDailyStreak}', 'Best streak'),
-                            ],
+                          SoftCard(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+                            child: StatStrip(
+                              items: [
+                                StatItem(
+                                  icon: Icons.extension_rounded,
+                                  value: formatCount(p.puzzlesSolved),
+                                  label: 'solved',
+                                ),
+                                StatItem(icon: Icons.stars_rounded, value: formatCount(p.score), label: 'score'),
+                                StatItem(
+                                  icon: Icons.local_fire_department_rounded,
+                                  value: '${p.bestDailyStreak}',
+                                  label: 'best streak',
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 14),
                           _actions(theme, p),
