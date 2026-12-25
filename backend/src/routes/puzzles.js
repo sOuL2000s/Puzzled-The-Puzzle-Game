@@ -13,6 +13,7 @@ const {
   computeReward,
   computeHint,
   hintCost,
+  PEEK_COST,
   applyXp,
   publicPlayer,
 } = require('../services/puzzle');
@@ -209,13 +210,38 @@ router.post('/:id/hint', async (req, res, next) => {
     const cost = hintCost(level);
     p.hintPoints = (p.hintPoints || 0) + cost;
     await p.save();
-    await recordServerHint(player, p, level);
+    await recordServerHint(player, p, cost);
     await player.save();
 
     res.json({
       hint,
       level,
       cost,
+      hintsUsed: p.hintsUsed,
+      hintPoints: p.hintPoints,
+      score: player.score,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/puzzles/:id/peek - pay to look at the finished picture. Costs points every time, and
+// counts towards the puzzle's hint totals.
+router.post('/:id/peek', async (req, res, next) => {
+  try {
+    const p = await findInProgress(req, res);
+    if (!p) return;
+
+    const player = await Player.findById(req.player._id);
+    p.hintsUsed = (p.hintsUsed || 0) + 1;
+    p.hintPoints = (p.hintPoints || 0) + PEEK_COST;
+    await p.save();
+    await recordServerHint(player, p, PEEK_COST);
+    await player.save();
+
+    res.json({
+      cost: PEEK_COST,
       hintsUsed: p.hintsUsed,
       hintPoints: p.hintPoints,
       score: player.score,

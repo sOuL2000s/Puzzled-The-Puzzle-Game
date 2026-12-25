@@ -70,6 +70,14 @@ class RemoteGameRepository extends GameRepository {
   }
 
   @override
+  Future<PeekResult> peek(Puzzle p) async {
+    final result = await _api.peek(p.id);
+    _player = _player?.copyWith(score: result.score);
+    notifyListeners();
+    return result;
+  }
+
+  @override
   Future<DailyStatus> dailyStatus() => _api.dailyStatus();
 
   @override

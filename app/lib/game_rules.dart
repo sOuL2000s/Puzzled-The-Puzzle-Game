@@ -37,6 +37,10 @@ const Map<int, int> kHintCosts = {1: 10, 2: 20};
 
 int hintCost(int level) => kHintCosts[level] ?? 0;
 
+/// Points taken away each time the player looks at the finished picture.
+/// Keep in step with PEEK_COST in backend/src/services/puzzle.js.
+const int kPeekCost = 5;
+
 /// One move that puts a tile in its place: the tile at [fromSlot] goes to [toSlot].
 class HintMove {
   const HintMove(this.fromSlot, this.toSlot);

@@ -98,7 +98,7 @@ class _AccountScreenState extends State<AccountScreen> {
       final waiting = repo.pendingCount > 0
           ? '${repo.pendingCount} finished ${repo.pendingCount == 1 ? 'puzzle is' : 'puzzles are'} '
               'still waiting to save to your account.'
-          : 'Points from hints you used are still waiting to save to your account.';
+          : 'Points spent on hints and peeks are still waiting to save to your account.';
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(

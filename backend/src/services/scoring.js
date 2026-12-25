@@ -1,10 +1,9 @@
-// Leaderboard points. A solved puzzle adds its reward; each hint takes HINT_COST points away.
+// Leaderboard points. A solved puzzle adds its reward; hints and peeks take points away.
 // Every change is stored as a ScoreEvent, so any period (week, month, all time) is a simple sum.
 const Player = require('../models/Player');
 const User = require('../models/User');
 const Puzzle = require('../models/Puzzle');
 const ScoreEvent = require('../models/ScoreEvent');
-const { hintCost } = require('./puzzle');
 
 const PERIODS = ['week', 'month', 'all'];
 const LIST_SIZE = 50;
@@ -43,10 +42,9 @@ async function recordPuzzleScore(player, puzzle, points, when) {
   return true;
 }
 
-// Takes away the cost of one hint used on a server puzzle. Returns the points spent.
+// Takes away the cost of one hint or peek used on a server puzzle. Returns the points spent.
 // The caller saves the player and the puzzle.
-async function recordServerHint(player, puzzle, level, when) {
-  const points = hintCost(level);
+async function recordServerHint(player, puzzle, points, when) {
   await ScoreEvent.create({
     player: player._id,
     puzzle: puzzle._id,

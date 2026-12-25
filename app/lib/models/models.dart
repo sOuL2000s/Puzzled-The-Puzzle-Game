@@ -92,10 +92,10 @@ class Puzzle {
   final int elapsedMs;
   final String status;
 
-  /// Hints used on this puzzle so far.
+  /// Hints and peeks used on this puzzle so far.
   final int hintsUsed;
 
-  /// Points spent on hints for this puzzle.
+  /// Points spent on hints and peeks for this puzzle.
   final int hintPoints;
 
   /// Set for the daily challenge (UTC date, YYYY-MM-DD).
@@ -192,6 +192,23 @@ class PendingHints {
       at: DateTime.parse(j['at'] as String),
     );
   }
+}
+
+/// What a peek returns: its cost and the new totals.
+class PeekResult {
+  PeekResult({required this.cost, required this.hintsUsed, required this.hintPoints, required this.score});
+
+  final int cost;
+  final int hintsUsed;
+  final int hintPoints;
+  final int score;
+
+  factory PeekResult.fromJson(Map<String, dynamic> j) => PeekResult(
+        cost: (j['cost'] as num).toInt(),
+        hintsUsed: (j['hintsUsed'] as num).toInt(),
+        hintPoints: (j['hintPoints'] as num).toInt(),
+        score: (j['score'] as num).toInt(),
+      );
 }
 
 /// What a hint returns: the move to show (toSlot is null at level 1), the cost and the new totals.

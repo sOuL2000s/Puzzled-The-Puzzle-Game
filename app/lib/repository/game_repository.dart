@@ -79,6 +79,10 @@ abstract class GameRepository extends ChangeNotifier {
   /// Throws [GameException] when it cannot.
   Future<HintResult> hint(Puzzle p, int level);
 
+  /// Pays for one look at the finished picture of [p]. Costs points every time.
+  /// Throws when the points could not be taken; the picture should then stay hidden.
+  Future<PeekResult> peek(Puzzle p);
+
   /// Today's daily challenge status and streak. Needs internet.
   Future<DailyStatus> dailyStatus();
 

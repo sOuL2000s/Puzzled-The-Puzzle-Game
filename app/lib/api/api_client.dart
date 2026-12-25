@@ -89,6 +89,12 @@ class ApiClient {
     return HintResult.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Pays for one look at the finished picture.
+  Future<PeekResult> peek(String id) async {
+    final j = await _send('POST', '/puzzles/$id/peek');
+    return PeekResult.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Today's daily challenge for this player.
   Future<DailyStatus> dailyStatus() async {
     final j = await _send('GET', '/daily');

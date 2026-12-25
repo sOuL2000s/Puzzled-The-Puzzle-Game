@@ -445,22 +445,47 @@ class OfflineGameRepository extends GameRepository {
       throw GameException('This puzzle is already solved.');
     }
     final cost = hintCost(level == 1 ? 1 : 2);
-    final used = p.hintsUsed + 1;
-    final spent = p.hintPoints + cost;
-    _inProgress = p.copyWith(hintsUsed: used, hintPoints: spent);
-    _recordHint(p.id, used, spent);
-    _player = _player.copyWith(score: _player.score - cost);
-    await _persist();
-    notifyListeners();
+    final paid = await _spend(p, cost);
     return HintResult(
       fromSlot: move.fromSlot,
       toSlot: level == 1 ? null : move.toSlot,
       level: level == 1 ? 1 : 2,
       cost: cost,
-      hintsUsed: used,
-      hintPoints: spent,
+      hintsUsed: paid.hintsUsed,
+      hintPoints: paid.hintPoints,
       score: _player.score,
     );
+  }
+
+  @override
+  Future<PeekResult> peek(Puzzle p) async {
+    if (p.isDaily) {
+      final result = await _server.peek(p);
+      _player = _player.copyWith(score: result.score);
+      notifyListeners();
+      return result;
+    }
+    if (_inProgress?.id != p.id) {
+      throw GameException('This puzzle is no longer in progress.');
+    }
+    final paid = await _spend(p, kPeekCost);
+    return PeekResult(
+      cost: kPeekCost,
+      hintsUsed: paid.hintsUsed,
+      hintPoints: paid.hintPoints,
+      score: _player.score,
+    );
+  }
+
+  /// Takes [cost] points for a hint or a peek on a phone puzzle. The server hears about it at the next sync.
+  Future<Puzzle> _spend(Puzzle p, int cost) async {
+    final paid = p.copyWith(hintsUsed: p.hintsUsed + 1, hintPoints: p.hintPoints + cost);
+    _inProgress = paid;
+    _recordHint(p.id, paid.hintsUsed, paid.hintPoints);
+    _player = _player.copyWith(score: _player.score - cost);
+    await _persist();
+    notifyListeners();
+    return paid;
   }
 
   @override

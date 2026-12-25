@@ -13,8 +13,8 @@ const puzzleSchema = new mongoose.Schema(
     // tiles[slot] = index of the piece currently sitting in that slot
     tiles: { type: [Number], required: true },
     moves: { type: Number, default: 0 },
-    hintsUsed: { type: Number, default: 0 },
-    hintPoints: { type: Number, default: 0 }, // total points spent on hints for this puzzle
+    hintsUsed: { type: Number, default: 0 }, // hints and peeks
+    hintPoints: { type: Number, default: 0 }, // total points spent on hints and peeks for this puzzle
     // Set for the daily challenge: the UTC date (YYYY-MM-DD). Only one per player per day.
     dailyDate: { type: String },
     // Where the picture comes from, shown under the board. Null when unknown.

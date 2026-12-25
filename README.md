@@ -59,11 +59,13 @@ puzzled/
 - **Best times**: the win card shows your fastest time for each board size. These are kept on the device only.
 - **XP**: `grid² × 10`, plus a speed bonus of up to 120 points for solving within two minutes.
 - **Level up**: each level needs `100 × level` XP. Surplus XP carries over.
-- **Hints**: two levels. under *Hint*, *Nudge* (**10 points**) marks one tile that is out of place. *Show the move*
+- **Hints**: two levels under *Hint*. *Nudge* (**10 points**) marks one tile that is out of place. *Show the move*
   (**20 points**) also marks the spot it belongs in. You still make the move. The cost is taken as soon
   as you use a hint. Hints are not limited, but the score can go below zero.
+- **Peek**: shows the finished picture on the board for **5 points** each time. One look lasts until you
+  close it. Peeks are added to the puzzle's hint total, and *Clean solve* needs a solve without either.
 - **Score breakdown**: the win screen shows the base reward for the board size, the speed bonus, the
-  hint costs, and the total change to your score.
+  hint and peek costs, and the total change to your score.
 - **Daily challenge**: one picture and shuffle for everyone, changing at midnight UTC. Finish it to
   keep your streak going (the best streak is kept). It needs internet, and only one attempt counts per day.
 - **Credits**: each picture's source is shown under the board and links to the original page. Credits
@@ -89,11 +91,11 @@ puzzled/
   HTTP 429 with a `Retry-After` header. The API trusts one proxy hop (`trust proxy`), which Render uses.
 - **Hint shapes**: the tile to move has a dashed yellow outline and the destination has a solid mint
   outline with a dot, so hints do not rely on colour alone.
-- **Score and leaderboard**: a solved puzzle adds its XP reward to your score, and each hint takes away
-  20 points. Logged-in players can open *Leaderboard* (trophy icon on the home screen, or in Account) to
+- **Score and leaderboard**: a solved puzzle adds its XP reward to your score, and hints and peeks take
+  points away. Logged-in players can open *Leaderboard* (trophy icon on the home screen, or in Account) to
   see the top 50 by score for **this week**, **this month** or **all time**, plus their own rank. Weeks
   and months are counted in the player's own time zone. Guest players are not ranked; create an account
-  to appear on the board. Level and XP are unchanged by hints.
+  to appear on the board. Level and XP are unchanged by hints and peeks.
 - **Progress**: the board autosaves every 5 moves and when you leave, so you can
   resume on any device with the same player ID.
 - **Accounts**: sign up or log in with email and password. Passwords are stored as bcrypt
@@ -126,6 +128,7 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 | PUT | `/api/puzzles/:id/progress` | autosave `{tiles, moves, elapsedMs}` |
 | POST | `/api/puzzles/:id/complete` | submit a solved board, award XP and score, level up |
 | POST | `/api/puzzles/:id/hint` | use a hint: level 1 takes 10 points and marks the tile, level 2 takes 20 points and also marks the spot. Body: `tiles`, `moves`, `elapsedMs`, `level` |
+| POST | `/api/puzzles/:id/peek` | look at the finished picture: takes 5 points |
 | GET | `/api/daily` | today's daily challenge status and streak |
 | GET | `/api/friends` | my friend code, friends, and requests waiting either way |
 | POST | `/api/friends/request` | send a request by `{code}` or `{userId}` (accepted at once if they had already asked) |
@@ -160,4 +163,5 @@ All `/api/*` routes except `/api/health` need the header `X-Player-Id: <uuid>`.
 ## Running the API tests
 
 `npm test` (in `backend/`) checks the hint, leaderboard, daily challenge and credit rules. Those rules are also
-mirrored on the phone in `app/lib/game_rules.dart`; keep `HINT_COST` and `kHintCost` equal.
+mirrored on the phone in `app/lib/game_rules.dart`; keep `HINT_COSTS` and `kHintCosts` equal, and
+`PEEK_COST` and `kPeekCost`.

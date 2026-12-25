@@ -6,6 +6,10 @@ const { dateKey, effectiveStreak } = require('./daily');
 // Keep in step with kHintCosts in app/lib/game_rules.dart.
 const HINT_COSTS = { 1: 10, 2: 20 };
 
+// Points taken away each time the player looks at the finished picture.
+// Keep in step with kPeekCost in app/lib/game_rules.dart.
+const PEEK_COST = 5;
+
 function hintCost(level) {
   return HINT_COSTS[level] || 0;
 }
@@ -97,6 +101,7 @@ module.exports = {
   computeHint,
   hintCost,
   HINT_COSTS,
+  PEEK_COST,
   MIN_MS_PER_MOVE,
   applyXp,
   publicPlayer,

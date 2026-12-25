@@ -61,7 +61,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   bool _finished = false; // solved, and the result is recorded
   bool _paused = false;
   bool _peeking = false;
-  bool _hintBusy = false;
+  bool _hintBusy = false; // a hint or peek is being paid for; the board waits
   String? _saveError; // the result could not be sent; the player can try again
   String? _note; // a short message under the board
   String? _error;
@@ -122,8 +122,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     if (!_playing || !mounted) return;
     _stopClock();
     setState(() {
-      _paused = true;
-      _peeking = false;
+      _paused = true; // a peek stays open under the cover: it has been paid for
     });
     _save();
   }
@@ -257,7 +256,6 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   /// Offers the two kinds of hint with their prices. Choosing one spends the points.
   Future<void> _chooseHint() async {
     if (!_playing || _hintBusy) return;
-    setState(() => _peeking = false);
     final level = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
@@ -295,12 +293,45 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     if (level != null && mounted) await _useHint(level);
   }
 
+  /// Spends the points, then shows the finished picture until the player closes it.
+  Future<void> _peek() async {
+    final p = _puzzle;
+    if (p == null || !_playing || _hintBusy || _peeking) return;
+    setState(() {
+      _hintBusy = true;
+      _note = 'Uncovering the picture…';
+    });
+    try {
+      final result = await widget.repo.peek(p.copyWith(elapsedMs: _elapsed));
+      final current = _puzzle;
+      if (!mounted || current == null || current.id != p.id) return;
+      setState(() {
+        _puzzle = current.copyWith(hintsUsed: result.hintsUsed, hintPoints: result.hintPoints);
+        _peeking = true;
+        _note = '−${result.cost} points. Tap the picture to go back.';
+      });
+    } catch (e) {
+      // Not paid for, so the picture stays hidden.
+      if (mounted) setState(() => _note = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _hintBusy = false);
+    }
+  }
+
+  void _closePeek() {
+    setState(() {
+      _peeking = false;
+      _note = null;
+    });
+  }
+
   /// Spends the points, then marks the suggested tile (and, at level 2, where it goes).
   Future<void> _useHint(int level) async {
     final p = _puzzle;
     if (p == null || !_playing || _hintBusy) return;
     setState(() {
       _hintBusy = true;
+      _peeking = false;
       _note = 'Looking for a good move…';
     });
     try {
@@ -308,7 +339,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       final current = _puzzle;
       setState(() {
-        if (current != null) {
+        if (current != null && current.id == p.id) {
           _puzzle = current.copyWith(hintsUsed: result.hintsUsed, hintPoints: result.hintPoints);
         }
         // Only mark the board if the player has not moved since asking.
@@ -389,7 +420,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             StatItem(
               icon: p.hintsUsed > 0 ? Icons.lightbulb_outline_rounded : Icons.grid_on_rounded,
               value: p.hintsUsed > 0 ? '−${p.hintPoints}' : '${p.gridSize} × ${p.gridSize}',
-              label: p.hintsUsed > 0 ? 'hints' : 'grid',
+              label: p.hintsUsed > 0 ? 'help used' : 'grid',
             ),
           ],
         ),
@@ -479,11 +510,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     final tools = [
       _ToolButton(
         icon: _peeking ? Icons.visibility_off_outlined : Icons.image_outlined,
-        label: _peeking ? 'Hide' : 'Peek',
-        tooltip: _peeking ? 'Back to the tiles' : 'See the finished picture',
+        label: _peeking ? 'Hide' : 'Peek −$kPeekCost',
+        tooltip: _peeking ? 'Back to the tiles' : 'See the finished picture for $kPeekCost points',
         stacked: stacked,
         active: _peeking,
-        onPressed: enabled ? () => setState(() => _peeking = !_peeking) : null,
+        onPressed: !enabled || _hintBusy ? null : (_peeking ? _closePeek : _peek),
       ),
       _ToolButton(
         icon: Icons.lightbulb_outline_rounded,
@@ -498,7 +529,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           label: 'Skip',
           tooltip: 'Get a different picture',
           stacked: stacked,
-          onPressed: enabled ? _skip : null,
+          onPressed: enabled && !_hintBusy ? _skip : null,
         ),
     ];
     if (stacked) {
@@ -545,7 +576,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 hintFrom: _hintFrom,
                 hintTo: _hintTo,
                 solved: _solved,
-                enabled: _playing && !_peeking,
+                enabled: _playing && !_peeking && !_hintBusy,
               ),
               // Peeking lays the finished picture over the tiles, so the two are easy to compare.
               IgnorePointer(
@@ -557,10 +588,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                     label: 'The finished picture',
                     button: true,
                     excludeSemantics: true,
-                    onTap: () => setState(() => _peeking = false),
+                    onTap: _closePeek,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _peeking = false),
+                      onTap: _closePeek,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12),
                         child: RawImage(image: image, fit: BoxFit.cover, filterQuality: FilterQuality.medium),

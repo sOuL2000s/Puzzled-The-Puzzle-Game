@@ -206,7 +206,7 @@ class _WinDialogState extends State<WinDialog> {
         const SizedBox(height: 14),
         _row(theme, 'Solved ${p.gridSize} × ${p.gridSize}', base),
         _row(theme, 'Speed bonus', speed),
-        if (p.hintsUsed > 0) _row(theme, 'Hints (${p.hintsUsed})', -p.hintPoints),
+        if (p.hintsUsed > 0) _row(theme, 'Hints and peeks (${p.hintsUsed})', -p.hintPoints),
         const Divider(height: 14),
         _row(theme, 'Score change', r.xpAwarded - p.hintPoints, bold: true),
         if (best != null)

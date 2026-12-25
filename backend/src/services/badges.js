@@ -5,7 +5,7 @@ const Puzzle = require('../models/Puzzle');
 
 const BADGES = [
   { id: 'first', title: 'First solve', description: 'Solve your first puzzle' },
-  { id: 'clean', title: 'Clean solve', description: 'Solve a puzzle without using a hint' },
+  { id: 'clean', title: 'Clean solve', description: 'Solve a puzzle without a hint or a peek' },
   { id: 'speed', title: 'Speedster', description: 'Solve a 3×3 puzzle in under a minute' },
   { id: 'big', title: 'Big board', description: 'Solve a 6×6 puzzle or bigger' },
   { id: 'week', title: 'Seven-day streak', description: 'Finish the daily challenge 7 days in a row' },
